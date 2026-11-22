@@ -1,0 +1,20 @@
+/ {
+    aliases {
+        sensor-mpu6050 = &mpu6050;
+    };
+};
+
+&i2c1 { // Por defecto el i2c1 tiene los pines I2C1_SDA_GPIO4 e I2C1_SCL_GPIO5
+    status = "okay";
+    clock-frequency = <I2C_BITRATE_FAST>;
+
+    mpu6050: mpu6050@68 {
+        compatible = "invensense,mpu6050";
+        reg = <0x68>;
+        int-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+        accel-fs = <16>;
+        gyro-fs = <2000>;
+        smplrt-div = <1>;
+        status = "okay";
+    };
+};
