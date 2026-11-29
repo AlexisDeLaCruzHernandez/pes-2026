@@ -8,58 +8,7 @@ import math
 
 # --- CONFIGURACIÓN ---
 SERIAL_PORT = '/dev/ttyACM0'  # Ajustar a tu puerto
-BAUD_RATE = 115200
-
-"""
-def load_obj_with_mtl(obj_path, mtl_path, scale=0.1):
-    materials = {}
-    current_mat = None
-    with open(mtl_path, "r") as f:
-        for line in f:
-            parts = line.strip().split()
-            if not parts:
-                continue
-            if parts[0] == "newmtl":
-                current_mat = parts[1]
-            elif parts[0] == "Kd" and current_mat:
-                materials[current_mat] = vector(float(parts[1]), float(parts[2]), float(parts[3]))
-
-    verts = []
-    tris = []
-    active_color = vector(0.7, 0.7, 0.7)
-
-    with open(obj_path, "r") as f:
-        for line in f:
-            parts = line.strip().split()
-            if not parts:
-                continue
-            if parts[0] == "v":
-                x, y, z = float(parts[1]), float(parts[2]), float(parts[3])
-                # Rotado 90° en horizontal para alinear X/Y del PCB con los ejes del IMU.
-                # Si queda invertido 180°, cambiá esta línea por: vector(-z, y, x) * scale
-                verts.append(vector(z, y, -x) * scale)
-            elif parts[0] == "usemtl":
-                active_color = materials.get(parts[1], active_color)
-            elif parts[0] == "f":
-                idx = [int(p.split("/")[0]) - 1 for p in parts[1:]]
-                for i in range(1, len(idx) - 1):
-                    p0 = verts[idx[0]]
-                    p1 = verts[idx[i]]
-                    p2 = verts[idx[i + 1]]
-
-                    # Calcular la normal real de la cara para evitar sombreado corrupto
-                    c = cross(p1 - p0, p2 - p0)
-                    if mag(c) == 0:
-                        continue
-                    n = norm(c)
-
-                    v0 = vertex(pos=p0, normal=n, color=active_color, shininess=0)
-                    v1 = vertex(pos=p1, normal=n, color=active_color, shininess=0)
-                    v2 = vertex(pos=p2, normal=n, color=active_color, shininess=0)
-                    tris.append(triangle(vs=[v0, v1, v2]))
-
-    return compound(tris, origin=vector(0, 0, 0))
-"""
+BAUD_RATE = 460800
 
 def load_obj_with_mtl(obj_path, mtl_path, scale=0.1, min_area=1e-6):
     materials = {}
@@ -87,7 +36,7 @@ def load_obj_with_mtl(obj_path, mtl_path, scale=0.1, min_area=1e-6):
             tag = parts[0]
             if tag == "v":
                 x, y, z = float(parts[1]), float(parts[2]), float(parts[3])
-                verts.append((z * scale, y * scale, -x * scale))
+                verts.append((x * scale, y * scale, -z * scale))
             elif tag == "usemtl":
                 m = materials.get(parts[1])
                 if m:
@@ -160,7 +109,7 @@ scene.visible = True    # recién ahora aparece todo
 print("Modelo cargado.")
 
 def update_3d_model(q0, q1, q2, q3):
-    w, x, y, z = q0, -q1, -q2, q3
+    w, x, y, z = q0, q2, -q1, q3
 
     # Eje X rotado
     vx_x = 1.0 - 2.0*(y*y + z*z)
