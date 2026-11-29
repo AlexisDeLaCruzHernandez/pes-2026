@@ -4,40 +4,41 @@
 #include <stdbool.h>
 
 /**
- * @brief Estructura de estado del Filtro de Madgwick (6-DOF IMU)
+ * @brief Estructura de estado del Filtro de Madgwick
  */
 typedef struct {
-    float q0, q1, q2, q3; /* Cuaternión de orientación */
-    float beta;           /* Ganancia del filtro (típicamente 0.04 a 0.1) */
-    float sample_freq;    /* Frecuencia de muestreo en Hz (ej: 500.0f) */
+    float q0, q1, q2, q3; // Cuaternión de orientación
+    float beta;           // Ganancia del filtro
 } madgwick_t;
 
 /**
- * @brief Estructura auxiliar para ángulos de Euler en radianes y grados
- */
-typedef struct {
-    float roll;  /* Inclinación lateral (eje X) */
-    float pitch; /* Inclinación longitudinal (eje Y) */
-    float yaw;   /* Derivada de rumbo (eje Z, drift de giro sin magnetómetro) */
-} euler_angles_t;
-
-/**
  * @brief Inicializa el filtro de Madgwick con los parámetros por defecto.
+ * @param   filter  Puntero a la estructura de estado del filtro
+ * @param   beta    Ganancia inicial del filtro
  */
-void madgwick_init(madgwick_t *filter, float sample_freq, float beta);
+void madgwick_init(madgwick_t *filter, float beta);
 
 /**
- * @brief Actualiza la orientación usando lecturas de Acelerómetro y Giroscopio (6-DOF).
- * 
- * @param filter Puntero a la estructura de estado
- * @param gx, gy, gz Velocidades angulares en rad/s
- * @param ax, ay, az Aceleraciones lineales en m/s² (o unidades g)
+ * @brief Cambia la ganancia beta en tiempo de ejecución
+ * @param   filter  Puntero a la estructura de estado del filtro
+ * @param   beta    Nueva ganancia del filtro
  */
-void madgwick_update_imu(madgwick_t *filter, float gx, float gy, float gz, float ax, float ay, float az);
+void madgwick_set_beta(madgwick_t *filter, float beta);
 
 /**
- * @brief Convierte el cuaternión de estado a ángulos de Euler (Roll, Pitch, Yaw).
+ * @brief Inicializa el cuaternión a partir de la dirección de la gravedad medida.
+ * @param   filter      Puntero a la estructura de estado del filtro
+ * @param   ax, ay, az  Aceleración media medida en reposo
  */
-void madgwick_get_euler_angles(const madgwick_t *filter, euler_angles_t *angles);
+void madgwick_init_from_accel(madgwick_t *filter, float ax, float ay, float az);
+
+/**
+ * @brief Aplica el filtro de Madgwick
+ * @param   filter      Puntero a la estructura de estado del filtro
+ * @param   gx, gy, gz  Velocidades angulares en rad/s
+ * @param   ax, ay, az  Aceleraciones lineales en m/s²
+ * @param   dt          Tiempo entre actualizaciones de datos
+ */
+void madgwick_update_imu(madgwick_t *filter, float gx, float gy, float gz, float ax, float ay, float az, float dt);
 
 #endif /* MADGWICK_H */
