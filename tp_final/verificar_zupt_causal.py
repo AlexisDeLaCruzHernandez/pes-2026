@@ -13,6 +13,28 @@ import matplotlib.pyplot as plt
 from scipy.signal import find_peaks
 
 
+def multiplicar_cuaterniones(q1: np.ndarray, q2: np.ndarray) -> np.ndarray:
+    w1, x1, y1, z1 = q1[0], q1[1], q1[2], q1[3]
+    w2, x2, y2, z2 = q2[0], q2[1], q2[2], q2[3]
+    return np.array([
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+    ], dtype=np.float64)
+
+
+def conjugar_cuaternion(q: np.ndarray) -> np.ndarray:
+    return np.array([q[0], -q[1], -q[2], -q[3]], dtype=np.float64)
+
+
+def aplicar_correccion_yaw(q: np.ndarray, theta_yaw: float) -> np.ndarray:
+    mitad = 0.5 * theta_yaw
+    qz = np.array([np.cos(mitad), 0.0, 0.0, np.sin(mitad)], dtype=np.float64)
+    qc = multiplicar_cuaterniones(qz, q)
+    return qc / max(float(np.linalg.norm(qc)), 1e-12)
+
+
 def rotar_cuaternion_1d(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     w, x, y, z = q[0], q[1], q[2], q[3]
     vx, vy, vz = v[0], v[1], v[2]
@@ -26,18 +48,13 @@ def rotar_cuaternion_1d(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     ], dtype=np.float64)
 
 
-def rotar_cuaternion_inverso_1d(q: np.ndarray, v: np.ndarray) -> np.ndarray:
-    q_conj = np.array([q[0], -q[1], -q[2], -q[3]], dtype=np.float64)
-    return rotar_cuaternion_1d(q_conj, v)
-
-
 def evaluar_gamma(f_hz: float, coefs: list) -> float:
     f_eff = float(np.clip(f_hz, 0.50, 1.30))
     return max(float(np.polyval(coefs, f_eff)), 10.0)
 
 
 class ProcesadorZUPTCausal:
-    """Procesador inercial ZUPT muestra a muestra"""
+    """Procesador inercial ZUPT muestra a muestra."""
 
     def __init__(self, calib_path: str = "zupt_calib.json", recorte_borde_s: float = 0.06, fs_nom: float = 500.0):
         with open(calib_path, "r", encoding="utf-8") as f:
@@ -75,13 +92,16 @@ class ProcesadorZUPTCausal:
         self.cnt_false = 0
         self.zupt_vel_prev = False
 
-        # Calibración causal de gravedad y actitud de referencia
+        # Calibración causal de gravedad y deriva residual de yaw en reposo
         self.movimiento_iniciado = False
         self.init_a_mundo = []
-        self.init_g_body = []
+        self.init_wz_mundo = []
         self.g_reposo = np.array([0.0, 0.0, self.g_ref], dtype=np.float64)
-        self.g_body_0 = np.array([0.0, 0.0, 1.0], dtype=np.float64)
         self.ref_lista = False
+        self.reposo_largo_cnt = 0
+        self.q_prev_raw = None
+        self.wz_bias = 0.0
+        self.theta_yaw_corr = 0.0
 
         # Integración libre (sin ZUPT)
         self.v_libre = np.zeros(3, dtype=np.float64)
@@ -94,11 +114,9 @@ class ProcesadorZUPTCausal:
         self.p_ancla = np.zeros(3, dtype=np.float64)
 
         self.swing_dt = []
-        self.swing_a = []
         self.swing_v = []
         self.swing_p = []
-        self.stance_g_body = []
-        self.stance_q = []
+        self.stance_confirmadas = 0
 
         # Historial completo para verificación / graficación
         self.idx = 0
@@ -141,25 +159,38 @@ class ProcesadorZUPTCausal:
             return None
 
         sw_dt = np.asarray(self.swing_dt, dtype=np.float64)
-        sw_a = np.asarray(self.swing_a, dtype=np.float64)
         sw_v = np.asarray(self.swing_v, dtype=np.float64)
         sw_p = np.asarray(self.swing_p, dtype=np.float64)
         n_sw = len(sw_p)
+        dur_sw = float(np.sum(sw_dt))
+
+        # Filtra micro-cortes (< 140 ms) sin descartar pasos rápidos en suelo plano
+        if dur_sw < 0.14:
+            inicio_idx = self.idx - self.stance_confirmadas - n_sw + 1
+            self.p_curr = self.p_ancla.copy()
+            for idx_hist in range(max(0, inicio_idx), len(self.hist_p_zupt)):
+                self.hist_p_zupt[idx_hist] = self.p_curr.copy()
+            self.swing_dt.clear()
+            self.swing_v.clear()
+            self.swing_p.clear()
+            return None
 
         if n_sw > 2:
             v_err = sw_v[-1].copy()
+            dz_raw = float(sw_p[-1, 2] - self.p_ancla[2])
             self.v_err_z_lista.append(float(v_err[2]))
 
+            tau = np.linspace(0.0, 1.0, n_sw)
             # Corrección lineal uniforme en X-Y
-            rampa_xy = np.linspace(0.0, 1.0, n_sw)
-            sw_v[:, 0] -= rampa_xy * v_err[0]
-            sw_v[:, 1] -= rampa_xy * v_err[1]
+            sw_v[:, 0] -= tau * v_err[0]
+            sw_v[:, 1] -= tau * v_err[1]
 
-            # Corrección ponderada por jerk |da_z| en Z
-            da_z = np.abs(np.diff(sw_a[:, 2], prepend=sw_a[0, 2]))
-            pesos_z = np.cumsum(da_z + 1e-3)
-            pesos_z /= pesos_z[-1]
-            sw_v[:, 2] -= pesos_z * v_err[2]
+            if dz_raw > 0.07:
+                # Subida de escalera o rampa: corrección lineal recupera la ganancia real de altura
+                sw_v[:, 2] -= tau * v_err[2]
+            else:
+                # Suelo plano o bajada: anula v_z al aterrizar sin inyectar deriva vertical por el choque de talón
+                sw_v[-1, 2] = 0.0
 
             # Re-integración trapezoidal del paso corregido
             v_ini = np.zeros(3, dtype=np.float64)
@@ -167,35 +198,14 @@ class ProcesadorZUPTCausal:
             v_prom = 0.5 * (v_ext[:-1] + v_ext[1:])
             sw_p = self.p_ancla + np.cumsum(v_prom * sw_dt[:, None], axis=0)
 
-        # Fusión de cota Z con inclinación del apoyo recién confirmado
-        dp_xy = sw_p[-1, :2] - self.p_ancla[:2]
-        d_xy = float(np.linalg.norm(dp_xy))
-        dz_inercial = float(sw_p[-1, 2] - self.p_ancla[2])
-
-        if d_xy > 0.15 and len(self.stance_g_body) >= 3:
-            u_mundo = np.array([dp_xy[0] / d_xy, dp_xy[1] / d_xy, 0.0], dtype=np.float64)
-            g_apoyo = np.median(np.asarray(self.stance_g_body), axis=0)
-            q_apoyo = np.median(np.asarray(self.stance_q), axis=0)
-            u_body = rotar_cuaternion_inverso_1d(q_apoyo, u_mundo)
-
-            sin_pendiente = float(np.clip(np.dot(g_apoyo - self.g_body_0, u_body), -0.5, 0.5))
-            dz_rampa = d_xy * float(np.tan(np.arcsin(sin_pendiente)))
-        else:
-            dz_rampa = 0.0
-
-        dz_objetivo = dz_inercial if abs(dz_inercial - dz_rampa) > 0.16 else dz_rampa
-        if n_sw > 1:
-            sw_p[:, 2] += np.linspace(0.0, dz_objetivo - dz_inercial, n_sw)
-
         # Actualizar posiciones pasadas de la zancada ya corregida
-        inicio_idx = self.idx - len(self.stance_g_body) - n_sw + 1
+        inicio_idx = self.idx - self.stance_confirmadas - n_sw + 1
         for i in range(n_sw):
             idx_hist = inicio_idx + i
             if 0 <= idx_hist < len(self.hist_p_zupt):
                 self.hist_p_zupt[idx_hist] = sw_p[i].copy()
 
         self.p_curr = sw_p[-1].copy()
-        self.p_curr[2] = self.p_ancla[2] + dz_objetivo
         for idx_hist in range(max(0, inicio_idx + n_sw), len(self.hist_p_zupt)):
             self.hist_p_zupt[idx_hist] = self.p_curr.copy()
 
@@ -205,7 +215,6 @@ class ProcesadorZUPTCausal:
         self.p_ancla = self.p_curr.copy()
 
         self.swing_dt.clear()
-        self.swing_a.clear()
         self.swing_v.clear()
         self.swing_p.clear()
 
@@ -234,11 +243,24 @@ class ProcesadorZUPTCausal:
         self.t_prev = t
 
         gnorm = float(np.linalg.norm(gyro))
+        acc_norm = float(np.linalg.norm(accel))
+
+        # Tasa instantánea de deriva en yaw del cuaternión entrante
+        wz_inst = 0.0
+        if self.q_prev_raw is not None and dt > 1e-5:
+            dq_w = multiplicar_cuaterniones(q, conjugar_cuaternion(self.q_prev_raw))
+            if dq_w[0] < 0.0:
+                dq_w = -dq_w
+            wz_inst = 2.0 * float(dq_w[3]) / dt
+        self.q_prev_raw = q.copy()
 
         # 1. Estadístico GLRT causal
         self.buf_acc.append(accel)
-        a_bar = np.mean(self.buf_acc, axis=0)
-        g_vec = self.g_ref * (a_bar / max(float(np.linalg.norm(a_bar)), 1e-6))
+        acc_arr = np.asarray(self.buf_acc, dtype=np.float64)
+        a_bar = np.mean(acc_arr, axis=0)
+        a_bar_norm = float(np.linalg.norm(a_bar))
+        acc_std = float(np.linalg.norm(np.std(acc_arr, axis=0)))
+        g_vec = self.g_ref * (a_bar / max(a_bar_norm, 1e-6))
 
         err_acc = float(np.sum((accel - g_vec) ** 2)) / self.var_a
         err_gyr = float(np.sum(gyro ** 2)) / self.var_g
@@ -261,9 +283,18 @@ class ProcesadorZUPTCausal:
             self._actualizar_fft()
             self.muestras_desde_fft = 0
 
-        # 3. Máquina de estados causal de pisada (histéresis)
+        # Piso físico de respaldo para apoyos breves cuando gamma_actual es bajo
+        gamma_efectivo = self.gamma_actual
+        if gnorm_suave < 0.35 and acc_std < 1.50:
+            gamma_efectivo = max(gamma_efectivo, 6500.0)
+
+        # 3. Máquina de estados causal de pisada (histéresis + bloqueo de caída libre)
         min_len = max(3, int(round(0.04 * self.fs)))
-        raw_cond = (t_glrt <= self.gamma_actual) and (gnorm_suave < 0.75)
+        raw_cond = (
+            (t_glrt <= gamma_efectivo)
+            and (gnorm_suave < 0.72)
+            and (a_bar_norm > self.g_ref - 1.80)
+        )
 
         if not self.in_stance:
             self.cnt_true = (self.cnt_true + 1) if raw_cond else 0
@@ -283,28 +314,33 @@ class ProcesadorZUPTCausal:
         recorte = int(round(self.recorte_borde_s * self.fs))
         zupt_vel_k = self.in_stance and (self.stance_len > recorte)
 
-        # 4. Gravedad causal y aceleración lineal
-        a_mundo = rotar_cuaternion_1d(q, accel)
-        g_body_unit = accel / max(float(np.linalg.norm(accel)), 1e-6)
-
+        # 4. Gravedad causal y corrección de deriva de yaw en reposo
         if not self.movimiento_iniciado:
-            if gnorm <= 0.5 and len(self.init_a_mundo) < 250:
-                self.init_a_mundo.append(a_mundo)
-                self.init_g_body.append(g_body_unit)
+            if gnorm <= 0.35 and len(self.init_a_mundo) < 400:
+                a_m_raw = rotar_cuaternion_1d(q, accel)
+                self.init_a_mundo.append(a_m_raw)
                 self.g_reposo = np.median(np.asarray(self.init_a_mundo), axis=0)
-                self.g_body_0 = np.median(np.asarray(self.init_g_body), axis=0)
+                if self.idx > 0:
+                    self.init_wz_mundo.append(wz_inst)
+                    self.wz_bias = float(np.median(self.init_wz_mundo))
                 self.ref_lista = len(self.init_a_mundo) >= 15
-            elif gnorm > 0.5:
+            elif gnorm > 0.35:
                 self.movimiento_iniciado = True
 
-        if zupt_vel_k and gnorm < 0.25:
-            if not self.ref_lista:
-                self.g_reposo = a_mundo.copy()
-                self.g_body_0 = g_body_unit.copy()
-                self.ref_lista = True
-            else:
-                self.g_reposo = 0.995 * self.g_reposo + 0.005 * a_mundo
+        # Solo refinar g_reposo y wz_bias en reposo prolongado (> 0.5 s quieto), nunca durante apoyos de marcha
+        if zupt_vel_k and gnorm < 0.06 and abs(acc_norm - float(np.linalg.norm(self.g_reposo))) < 0.15:
+            self.reposo_largo_cnt += 1
+            if self.reposo_largo_cnt > int(round(0.5 * self.fs)):
+                q_tmp = aplicar_correccion_yaw(q, self.theta_yaw_corr)
+                a_m_corr = rotar_cuaternion_1d(q_tmp, accel)
+                self.g_reposo = 0.995 * self.g_reposo + 0.005 * a_m_corr
+                self.wz_bias = 0.995 * self.wz_bias + 0.005 * wz_inst
+        else:
+            self.reposo_largo_cnt = 0
 
+        self.theta_yaw_corr -= self.wz_bias * dt
+        q_corr = aplicar_correccion_yaw(q, self.theta_yaw_corr)
+        a_mundo = rotar_cuaternion_1d(q_corr, accel)
         a_lineal = a_mundo - self.g_reposo
 
         # Integración libre (referencia sin ZUPT)
@@ -315,15 +351,13 @@ class ProcesadorZUPTCausal:
         evento_paso = None
         if zupt_vel_k:
             if not self.zupt_vel_prev:
-                self.stance_g_body.clear()
-                self.stance_q.clear()
+                self.stance_confirmadas = 0
 
             self.v_curr = np.zeros(3, dtype=np.float64)
-            self.stance_g_body.append(g_body_unit)
-            self.stance_q.append(q)
+            self.stance_confirmadas += 1
 
             # Cerrar zancada tras 5 muestras (~10 ms) de apoyo pleno confirmado
-            if len(self.swing_p) > 0 and len(self.stance_g_body) == 5:
+            if len(self.swing_p) > 0 and self.stance_confirmadas == 5:
                 evento_paso = self._cerrar_paso()
         else:
             # Si un apoyo fue demasiado corto (< 5 muestras plenas), cerrar antes de despegar
@@ -336,7 +370,6 @@ class ProcesadorZUPTCausal:
             self.p_curr = p_next
 
             self.swing_dt.append(dt)
-            self.swing_a.append(a_lineal.copy())
             self.swing_v.append(self.v_curr.copy())
             self.swing_p.append(self.p_curr.copy())
 
@@ -346,7 +379,7 @@ class ProcesadorZUPTCausal:
         # Guardar trazas
         self.hist_t.append(t)
         self.hist_f.append(self.f_hum_actual)
-        self.hist_gamma.append(self.gamma_actual)
+        self.hist_gamma.append(gamma_efectivo)
         self.hist_log_t.append(log_t)
         self.hist_zupt.append(zupt_k)
         self.hist_zupt_vel.append(zupt_vel_k)
@@ -393,7 +426,8 @@ def verificar(
 
     n_pisadas = len(pts_pisadas)
     pct_apoyo = 100.0 * float(np.mean(zupt))
-    dist_neta = float(np.linalg.norm(p_zupt[-1, :2]))
+    dist_neta_xy = float(np.linalg.norm(p_zupt[-1, :2]))
+    dist_neta_3d = float(np.linalg.norm(p_zupt[-1]))
     recorrido = float(np.sum(np.linalg.norm(np.diff(p_zupt[:, :2], axis=0), axis=1)))
     deriva_libre = float(np.linalg.norm(p_libre[-1, :2]))
     desnivel_final = float(p_zupt[-1, 2])
@@ -402,14 +436,15 @@ def verificar(
 
     print(f"=== Verificación Causal sobre {csv_path} ===")
     print(f"  Pisadas ZUPT detectadas : {n_pisadas} (Tiempo en apoyo: {pct_apoyo:.1f}%)")
-    print(f"  Distancia neta ZUPT     : {dist_neta:.2f} m (Recorrido total: {recorrido:.2f} m)")
+    print(f"  Distancia neta XY       : {dist_neta_xy:.2f} m (Recorrido total: {recorrido:.2f} m)")
     print(f"  Desnivel Z final        : {desnivel_final:+.2f} m")
+    print(f"  Error cierre 3D         : {dist_neta_3d:.2f} m")
     print(f"  Deriva final SIN ZUPT   : {deriva_libre:.2f} m")
     print(f"  Diag. impacto IMU       : pico={pico_g:.2f} g | v_err_z medio={v_err_z_med:+.3f} m/s")
 
     encabezado = (
         f"Verificación Causal ZUPT — {csv_path}  |  "
-        f"Pisadas: {n_pisadas}  |  Distancia XY: {dist_neta:.2f} m  |  ΔZ: {desnivel_final:+.2f} m"
+        f"Pisadas: {n_pisadas}  |  Error XY: {dist_neta_xy:.2f} m  |  ΔZ: {desnivel_final:+.2f} m  |  3D: {dist_neta_3d:.2f} m"
     )
 
     # --- VENTANA 1: Frecuencia y Detección de Pisadas ---
@@ -450,7 +485,7 @@ def verificar(
     ax_comp.plot(
         p_zupt[:, 0], p_zupt[:, 1],
         color="#1f77b4", lw=2.3,
-        label=f"Con ZUPT ({dist_neta:.2f} m)",
+        label=f"Con ZUPT ({dist_neta_xy:.2f} m)",
     )
     ax_comp.scatter([0], [0], color="black", s=65, zorder=8, label="Inicio")
     ax_comp.scatter([p_zupt[-1, 0]], [p_zupt[-1, 1]], color="#2ca02c", s=85, zorder=8, label="Fin ZUPT")
@@ -469,7 +504,7 @@ def verificar(
     ax_pasos.plot(
         p_zupt[:, 0], p_zupt[:, 1],
         color="#1f77b4", lw=2.3,
-        label=f"Con ZUPT ({dist_neta:.2f} m)",
+        label=f"Con ZUPT ({dist_neta_xy:.2f} m)",
     )
 
     if len(pts_pisadas) > 0:
@@ -545,8 +580,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Verificador causal ZUPT")
     parser.add_argument("csv", nargs="?", default="caminata_rectangular.csv", help="Archivo CSV de entrada")
     parser.add_argument("--calib", default="zupt_calib.json", help="Archivo JSON de calibración")
-    parser.add_argument("--recorte", type=float, default=0.06, help="Recorte de borde de apoyo [s]")
+    parser.add_argument("--recorte", type=float, default=0.1, help="Recorte de borde de apoyo [s]")
     args = parser.parse_args()
 
     verificar(csv_path=args.csv, calib_path=args.calib, recorte_borde_s=args.recorte)
-    
