@@ -1,0 +1,29 @@
+% Comparación conceptual de acumulación de error de velocidad/posición: Sin ZUPT vs. Con ZUPT
+\begin{tikzpicture}[font=\scriptsize, >=Stealth]
+  % Ejes
+  \draw[->, thick, black!75] (0,0) -- (6.2,0) node[right] {Tiempo ($t$)};
+  \draw[->, thick, black!75] (0,0) -- (0,3.2) node[above] {Error de velocidad $|\delta v|$};
+
+  % Bandas ZVI
+  \foreach \x in {1.2, 2.7, 4.2, 5.5} {
+    \fill[verdeLSE!15] (\x, 0.02) rectangle (\x+0.35, 3.0);
+  }
+
+  % Curva sin ZUPT (crecimiento sostenido)
+  \draw[very thick, naranjaTx, dashed]
+    (0,0.05) .. controls (2.0, 0.65) and (4.0, 1.55) .. (5.8, 2.95)
+    node[pos=0.82, above left, font=\scriptsize\bfseries, color=naranjaTx] {Sin ZUPT (acumula)};
+
+  % Curva con ZUPT (diente de sierra acotado)
+  \draw[very thick, verdeLSE]
+    (0,0.05) -- (1.2, 0.55) -- (1.22, 0.05) -- (1.55, 0.05)
+    -- (2.7, 0.58) -- (2.72, 0.05) -- (3.05, 0.05)
+    -- (4.2, 0.54) -- (4.22, 0.05) -- (4.55, 0.05)
+    -- (5.5, 0.56) -- (5.52, 0.05) -- (5.85, 0.05);
+
+  \node[font=\scriptsize\bfseries, color=verdeLSE, right] at (3.1, 0.82) {Con ZUPT (reset en ZVI)};
+  \node[font=\tiny, color=verdeLSE!90!black] at (1.375, -0.25) {ZVI};
+  \node[font=\tiny, color=verdeLSE!90!black] at (2.875, -0.25) {ZVI};
+  \node[font=\tiny, color=verdeLSE!90!black] at (4.375, -0.25) {ZVI};
+  \node[font=\tiny, color=verdeLSE!90!black] at (5.675, -0.25) {ZVI};
+\end{tikzpicture}

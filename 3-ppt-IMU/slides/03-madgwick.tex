@@ -1,0 +1,95 @@
+% =====================================================================
+% Bloque 3 — Por qué se eligió el Filtro de Madgwick
+% =====================================================================
+
+\begin{frame}{¿Por qué se Eligió el Filtro de Madgwick?}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{1. Costo Computacional Mínimo}
+        \small
+        Solo \textbf{109 operaciones escalares} por actualización en IMU (277 en MARG), sin inversiones matriciales.
+      \end{block}
+      \vspace{0.15cm}
+      \begin{block}{2. Único Parámetro Ajustable ($\beta$)}
+        \small
+        En modo IMU posee \textbf{1 solo parámetro físico} ($\beta$), vinculado directamente al error de medición del giroscopio.
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{3. Eficaz a Bajas Frecuencias ($f_s$)}
+        \small
+        Mantiene alta precisión incluso operando a frecuencias bajas (desde \qty{10}{\hertz}), reduciendo consumo y ancho de banda.
+      \end{block}
+      \vspace{0.15cm}
+      \begin{block}{4. Precisión Superior al EKF}
+        \scriptsize
+        Error RMS vs. referencia óptica (Madgwick, 2010; media de 8 ensayos):\\[0.08cm]
+        \centering
+        \resizebox{\linewidth}{!}{%
+          \renewcommand{\arraystretch}{1.15}%
+          \setlength{\tabcolsep}{3pt}%
+          \begin{tabular}{@{}lccc@{}}
+            \toprule
+            \textbf{Régimen ($\phi/\theta$)} & \textbf{Kalman} & \textbf{Madgwick IMU} & \textbf{Reducción} \\
+            \midrule
+            Estático & \qty{0.79}{\degree} / \qty{0.82}{\degree} & \textbf{\color{verdeLSE}\qty{0.59}{\degree} / \qty{0.50}{\degree}} & \textbf{\color{verdeLSE}\qty{-25}{\percent} / \qty{-39}{\percent}} \\
+            Dinámico & \qty{0.77}{\degree} / \qty{0.85}{\degree} & \textbf{\color{verdeLSE}\qty{0.62}{\degree} / \qty{0.67}{\degree}} & \textbf{\color{verdeLSE}\qty{-19}{\percent} / \qty{-21}{\percent}} \\
+            \bottomrule
+          \end{tabular}%
+        }
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Funcionamiento del Filtro de Madgwick (Modo IMU)}
+  \centering
+  \vspace{0.15cm}
+  \resizebox{!}{0.38\textheight}{\input{diagramas/filtro-madgwick.tex}}\\[0.06cm]
+  {\scriptsize\color{gray}\textbf{Figura:} Diagrama en bloques del filtro de orientación de Madgwick en modo IMU (adaptado de Madgwick, 2010).}
+  \vspace{0.12cm}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \footnotesize
+      \begin{itemize}
+        \item \textbf{Rama del giroscopio:} integra la tasa de cambio angular $\dot{\mathbf{q}}_{\omega,t} = \frac{1}{2}\hat{\mathbf{q}}_{\text{est},t-1}\otimes\boldsymbol{\omega}_t$.
+        \item \textbf{Rama del acelerómetro:} calcula analíticamente el gradiente $\nabla\mathbf{f} = \mathbf{J}_g^T\mathbf{f}_g$ para alinear la gravedad estimada con $\hat{\mathbf{a}}_t$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \footnotesize
+      \begin{itemize}
+        \item \textbf{Fusión óptima (1 paso de descenso de gradiente):}
+          \[
+            {}^S_E\dot{\mathbf{q}}_{\text{est},t} = {}^S_E\dot{\mathbf{q}}_{\omega,t} - \beta\,\frac{\nabla\mathbf{f}}{\|\nabla\mathbf{f}\|}
+          \]
+        \item Integración discreta y normalización $\mathbf{q}/\|\mathbf{q}\|$ para preservar norma unitaria.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Implementación Embebida con Zephyr RTOS y Portabilidad}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \textbf{\color{azulFPGA}¿Por qué Zephyr RTOS en la Etapa I?}
+      \footnotesize
+      \begin{itemize}
+        \item \textbf{Desacoplamiento por DeviceTree (\texttt{.overlay}):} pines I\textsuperscript{2}C, dirección \texttt{0x68}, rangos ($\pm\qty{16}{g}$, $\pm\qty{2000}{\degree\per\second}$), interrupción y UART (\qty{460800}{bps}) se declaran fuera del código C.
+        \item \textbf{Alta portabilidad de hardware:} el proyecto nació para ESP32-C3 y corre sobre \textbf{ESP32-S3} (o STM32/nRF) cambiando \textbf{solo el archivo \texttt{.overlay}}, sin modificar \texttt{main.c} ni \texttt{madgwick.c}.
+        \item \textbf{Subsistema de sensores unificado:} API estándar \texttt{sensor\_sample\_fetch} + disparo por hardware \texttt{DATA\_READY} a \qty{500}{\hertz} (DLPF \qty{94}{\hertz}/\qty{98}{\hertz}).
+        \item \textbf{Tiempo real y FPU:} hilo dedicado \texttt{serial\_tx\_thread} desacoplado por cola \texttt{K\_MSGQ} (tramas de \qty{48}{B} con checksum XOR) + \texttt{CONFIG\_FPU=y}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Separación Hardware / Aplicación}
+        \centering
+        \vspace{0.04cm}
+        \resizebox{0.86\linewidth}{!}{\input{diagramas/zephyr-capas.tex}}
+        \vspace{0.04cm}
+      \end{block}
+      % \vspace{0.04cm}
+      % {\scriptsize\color{verdeLSE!85!black}\faCheckCircle\;\textbf{Ventaja clave:} cambiar de MCU o IMU exige solo ajustar el \texttt{.overlay}, sin reescribir el código.}
+    \end{column}
+  \end{columns}
+\end{frame}

@@ -1,0 +1,79 @@
+% Diagrama de flujo del procesamiento inercial y estimación de posición 3D (Madgwick + ZUPT Adaptativo)
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >=Stealth,
+  blk/.style={
+    rectangle, rounded corners=3pt, draw=#1, fill=#1!8,
+    very thick, align=center, inner sep=5pt, minimum height=0.95cm
+  },
+  arr/.style={-{Stealth[length=2.3mm]}, thick, color=black!75},
+  junc/.style={fill=black!75, circle, inner sep=1.3pt}
+]
+  % --- NIVEL 1: Sensores de entrada (Etapa 1) ---
+  \node[blk=azulFPGA, minimum width=3.2cm] (accel) at (-2.7, 0)
+    {\textbf{Acelerómetro}\\{\scriptsize $\mathbf{a} = [a_x, a_y, a_z]^T$}};
+  \node[blk=azulFPGA, minimum width=3.2cm] (gyro) at (1.5, 0)
+    {\textbf{Giroscopio}\\{\scriptsize $\boldsymbol{\omega} = [\omega_x, \omega_y, \omega_z]^T$}};
+
+  % --- NIVEL 2: Orientación (Etapa 1) y Estimación Adaptativa (Etapa 2) ---
+  \node[blk=azulFPGA, minimum width=3.4cm, minimum height=1.10cm] (orient) at (-2.7, -2.25)
+    {\textbf{Orientación}\\{\scriptsize (Filtro de Madgwick)}};
+  \node[blk=naranjaTx, minimum width=2.6cm, minimum height=0.95cm] (glrt) at (1.5, -2.25)
+    {\textbf{GLRT}\\{\scriptsize Estadístico $T(\mathbf{a},\boldsymbol{\omega})$}};
+  \node[blk=naranjaTx, minimum width=3.2cm, minimum height=1.05cm] (freq) at (5.4, -2.25)
+    {\textbf{Frecuencia}\\{\textbf{de marcha}}};
+
+  % --- NIVEL 3: Rotación (Etapa 1) y Detector ZUPT (Etapa 2) ---
+  \node[blk=azulFPGA, minimum width=3.4cm, minimum height=1.05cm] (rot) at (-2.7, -4.05)
+    {\textbf{Rotación de}\\{\textbf{aceleración}}};
+  \node[blk=naranjaTx, minimum width=2.6cm, minimum height=0.95cm] (zupt) at (1.5, -4.05)
+    {\textbf{ZUPT}\\{\scriptsize Fase estacionaria}};
+
+  % --- NIVEL 4: Integración de aceleración y corrección de velocidad (Etapa 2) ---
+  \node[blk=naranjaTx, minimum width=6.8cm, minimum height=1.10cm] (integ_v) at (-0.3, -5.85)
+    {\textbf{Integración de aceleración}\\{\textbf{y corrección de velocidad}}};
+
+  % --- NIVEL 5: Integración de velocidad (Etapa 2) ---
+  \node[blk=naranjaTx, minimum width=5.6cm, minimum height=1.05cm] (integ_p) at (-0.3, -7.60)
+    {\textbf{Integración de velocidad}\\{\scriptsize (Obtener posición 3D)}};
+
+  % --- LEYENDA DE ETAPAS ---
+  \node[blk=azulFPGA, minimum width=0.45cm, minimum height=0.32cm, inner sep=0pt] (leg1) at (3.7, -7.15) {};
+  \node[right=4pt of leg1, font=\scriptsize, color=black!80] {Etapa 1 (Embebido)};
+  \node[blk=naranjaTx, minimum width=0.45cm, minimum height=0.32cm, inner sep=0pt] (leg2) at (3.7, -7.65) {};
+  \node[right=4pt of leg2, font=\scriptsize, color=black!80] {Etapa 2 (Procesamiento PC)};
+
+  % --- CONEXIONES Y BIFURCACIONES (BUS DE SENSORES) ---
+  % 1. Bus Acelerómetro (y = -0.85) -> Orientación (izq) y GLRT (izq)
+  \coordinate (bus_acc) at (-3.15, -0.85);
+  \draw[thick, color=black!75] ([xshift=-0.45cm]accel.south) -- (bus_acc);
+  \node[junc] at (bus_acc) {};
+  \draw[arr] (bus_acc) -- ([xshift=-0.45cm]orient.north);
+  \draw[arr] (bus_acc) -| ([xshift=-0.50cm]glrt.north);
+
+  % 2. Bus Giroscopio (y = -1.25) -> Giroscopio a GLRT (der) y cruce hacia Orientación (der)
+  \coordinate (bus_gyro) at (1.95, -1.25);
+  \draw[thick, color=black!75] ([xshift=0.45cm]gyro.south) -- (bus_gyro);
+  \node[junc] at (bus_gyro) {};
+  \draw[arr] (bus_gyro) -- ([xshift=0.45cm]glrt.north);
+  \draw[arr] (bus_gyro) -| ([xshift=0.45cm]orient.north);
+
+  % Derivación lateral izquierda desde Acelerómetro hacia Rotación de aceleración
+  \coordinate (tap_acc_rot) at (-4.95, 0);
+  \draw[arr] (accel.west) -- (tap_acc_rot) |- (rot.west);
+
+  % Derivación lateral derecha desde Giroscopio hacia Frecuencia de marcha
+  \draw[arr] (gyro.east) -| (freq.north);
+
+  % Conexiones internas hacia ZUPT
+  \draw[arr] (glrt.south) -- (zupt.north);
+  \draw[arr] (freq.south) |- (zupt.east);
+
+  % Conexiones hacia Integración de aceleración y corrección de velocidad
+  \draw[arr] (orient.south) -- (rot.north);
+  \draw[arr] (rot.south) -- (rot.south |- integ_v.north);
+  \draw[arr] (zupt.south) -- (zupt.south |- integ_v.north);
+
+  % Conexión final hacia Integración de velocidad (Posición)
+  \draw[arr] (integ_v.south) -- (integ_p.north);
+\end{tikzpicture}

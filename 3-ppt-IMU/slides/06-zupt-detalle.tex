@@ -1,0 +1,194 @@
+% =====================================================================
+% Bloque 6 — Funcionamiento Detallado de ZUPT Adaptativo
+% =====================================================================
+
+\begin{frame}{Limitación del ZUPT Clásico: El Umbral Fijo}
+  \vspace{0.12cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \IfFileExists{images/detection-error-zupt-1.png}{%
+        \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{detection-error-zupt-1.png}%
+      }{%
+        \IfFileExists{images/detection-error-zupt-1.jpeg}{%
+          \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{detection-error-zupt-1.jpeg}%
+        }{%
+          \begin{tikzpicture}
+            \node[rectangle, rounded corners=4pt, draw=azulFPGA!60, dashed, thick, fill=grisClaro, minimum width=5.6cm, minimum height=2.55cm, align=center, font=\scriptsize\color{gray}]
+              {\textbf{Cargar imagen Caso 1}\\[0.08cm]\texttt{images/detection-error-zupt-1.png}\\\texttt{(o .jpeg)}};
+          \end{tikzpicture}%
+        }%
+      }\\[0.06cm]
+      {\scriptsize\color{black!75}\textbf{(a) Caso 1:} falso positivo puntual previo al apoyo.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \IfFileExists{images/detection-error-zupt-2.png}{%
+        \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{detection-error-zupt-2.png}%
+      }{%
+        \IfFileExists{images/detection-error-zupt-2.jpeg}{%
+          \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{detection-error-zupt-2.jpeg}%
+        }{%
+          \begin{tikzpicture}
+            \node[rectangle, rounded corners=4pt, draw=azulFPGA!60, dashed, thick, fill=grisClaro, minimum width=5.6cm, minimum height=2.55cm, align=center, font=\scriptsize\color{gray}]
+              {\textbf{Cargar imagen Caso 2}\\[0.08cm]\texttt{images/detection-error-zupt-2.png}\\\texttt{(o .jpeg)}};
+          \end{tikzpicture}%
+        }%
+      }\\[0.06cm]
+      {\scriptsize\color{black!75}\textbf{(b) Caso 2:} múltiples detecciones erróneas en transición.}
+    \end{column}
+  \end{columns}
+  \vspace{0.06cm}
+  \centering
+  {\tiny\color{gray}\textbf{Figura:} Ejemplos de detección incorrecta cuando el umbral fijo no coincide con la velocidad de marcha (Wang et al., 2024).}
+  \vspace{0.14cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{¿Por qué falla un umbral constante $\gamma$?}
+        \footnotesize
+        Al variar la velocidad de marcha (lenta, rápida o carrera), cambia la energía residual durante el apoyo y la duración del ZVI.
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Consecuencias directas}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Umbral muy alto:} falsos positivos durante el balanceo (frena pasos reales).
+          \item \textbf{Umbral muy bajo:} pierde apoyos $\Rightarrow$ no resetea la deriva.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{ZUPT Adaptativo por Frecuencia de Marcha (AWGF-ZVD)}
+  \begin{columns}[c]
+    \begin{column}{0.41\textwidth}
+      \centering
+      \vspace{0.08cm}
+      \resizebox{0.96\linewidth}{!}{\input{diagramas/zupt-workflow.tex}}\\[0.08cm]
+      {\tiny\color{gray}\textbf{Figura:} Flujo del detector ZUPT adaptativo (adaptado de Wang et al., 2024).}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \textbf{\color{azulFPGA}Arquitectura adaptativa (Wang et al., 2024)}
+      \footnotesize
+      \begin{enumerate}
+        \item \textbf{Rama espectral (Giroscopio):} se aplica una \textbf{STFT (FFT en ventana móvil)} sobre la norma $\|\boldsymbol{\omega}\| = \sqrt{\omega_x^2 + \omega_y^2 + \omega_z^2}$ para extraer la frecuencia fundamental de marcha $f_{\text{human}}(t)$.
+        \item \textbf{Umbral dinámico $\gamma(f_{\text{human}})$:} a partir de la cadencia detectada se evalúa la curva calibrada del umbral óptimo para ese ritmo.
+        \item \textbf{Rama estadística (GLRT):} combina acelerómetro y giroscopio en un único indicador de quietud $T(k)$ comparado contra $\gamma_k$.
+      \end{enumerate}
+      \vspace{0.1cm}
+      \begin{block}{Ventajas frente a otros métodos}
+        \footnotesize
+        Liviano computacionalmente, sin requerir grandes datasets de entrenamiento (\textit{Machine Learning}) y robusto ante cambios de ritmo en una misma caminata.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Estadístico GLRT, Compensación de Error y Enfoque Causal}
+  \centering
+  \vspace{0.18cm}
+  \includegraphics[width=0.88\textwidth,height=0.14\textheight,keepaspectratio]{GLRT.jpeg}
+  \vspace{0.14cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Regla de decisión y compensación}
+        \footnotesize
+        \[
+          \begin{cases}
+            H_1\text{ (ZVI, }\mathbf{v}=\mathbf{0}\text{):} & T(k) \le \gamma_k \\
+            H_0\text{ (movimiento):} & T(k) > \gamma_k
+          \end{cases}
+        \]
+        \begin{itemize}
+          \item Pondera la desviación de $\mathbf{a}_j$ respecto a la gravedad $g$ ($\sigma_a^2$) y la energía angular $\|\boldsymbol{\omega}_j\|^2$ ($\sigma_\omega^2$) en una ventana $w$.
+          \item \textbf{¿Por qué compensa el error de Madgwick?} Los residuos de inclinación generan velocidades falsas entre pasos; al forzar $\mathbf{v}=\mathbf{0}$ en cada núcleo $H_1$, esa velocidad espuria se anula antes de propagarse.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{exampleblock}{No Causal vs. Causal (Tiempo Real)}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Enfoque No Causal:} usa ventanas centradas (muestras pasadas y futuras) $\Rightarrow$ útil para análisis posterior de registros CSV.
+          \item \textbf{Enfoque Causal (Etapa 2):} utiliza \textbf{STFT y ventana móvil causal} apoyadas exclusivamente en muestras pasadas.
+          \item Permite ejecutar la detección y la reconstrucción de trayectoria \textbf{en tiempo real} durante la caminata.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Integración de Velocidad y Posición (X--Y y Ajuste Z)}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{1. Velocidad en Balanceo y Corrección por Eje}
+        \scriptsize
+        Durante el balanceo (\texttt{!zupt\_vel}) se integra por \textbf{trapecios}:
+        \[
+          \mathbf{v}_k = \mathbf{v}_{k-1} + \tfrac{1}{2}(\mathbf{a}_{\text{lin},k} + \mathbf{a}_{\text{lin},k-1})\,\Delta t
+        \]
+        Al confirmar apoyo pleno, el residuo $\mathbf{v}_{\text{err}} = \mathbf{v}_{k-1}$ se descuenta antes de integrar posición $\mathbf{p}$:
+        \begin{itemize}
+          \item \textbf{Plano X--Y (rampa lineal uniforme):} la deriva horizontal crece suavemente $\Rightarrow$
+            $\mathbf{v}_{xy} \leftarrow \mathbf{v}_{xy} - \mathrm{linspace}(0,1)\,\mathbf{v}_{\text{err},xy}$.
+          \item \textbf{Eje Z (ponderada por \textit{jerk} $|\Delta a_z|$):} el error vertical se concentra en el impacto del talón $\Rightarrow$ pesos acumulados $w_z = \mathrm{cumsum}(|\Delta a_z| + 10^{-3})$ normalizados: $v_z \leftarrow v_z - w_z\,v_{\text{err},z}$.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{exampleblock}{2. Fusión de Cota Z: Plano, Rampas y Escaleras}
+        \scriptsize
+        Compara la gravedad unitaria en el apoyo $\hat{\mathbf{g}}_{\text{apoyo}}$ con la referencia $\hat{\mathbf{g}}_0$ proyectada sobre la dirección de avance $\hat{\mathbf{u}}_{\text{body}}$:
+        \begin{align*}
+          \sin\alpha &= (\hat{\mathbf{g}}_{\text{apoyo}} - \hat{\mathbf{g}}_0)\cdot \hat{\mathbf{u}}_{\text{body}} \\
+          \Delta z_{\text{rampa}} &= d_{xy}\tan(\arcsin(\sin\alpha))
+        \end{align*}
+        \textbf{Regla híbrida de desnivel (\qty{0.16}{\meter}):}
+        \begin{itemize}
+          \item $|\Delta z_{\text{inercial}} - \Delta z_{\text{rampa}}| \le \qty{0.16}{\meter}$ $\Rightarrow$ \textbf{piso plano o rampa}: fija $\Delta z_{\text{obj}} = \Delta z_{\text{rampa}}$ (elimina deriva vertical).
+          \item $> \qty{0.16}{\meter}$ $\Rightarrow$ \textbf{escalera} (pie horizontal con escalón real): conserva $\Delta z_{\text{obj}} = \Delta z_{\text{inercial}}$.
+        \end{itemize}
+        Finalmente corrige el perfil vertical del paso con una rampa lineal hasta $\Delta z_{\text{obj}}$.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Implementación del ZUPT Causal vs. No Causal}
+  \centering
+  \vspace{0.06cm}
+  \resizebox{\textwidth}{!}{%
+    \renewcommand{\arraystretch}{1.16}%
+    \setlength{\tabcolsep}{4.5pt}%
+    \scriptsize
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      \textbf{Etapa del algoritmo} & \textbf{\color{azulFPGA}No Causal (\texttt{verificar\_zupt.py})} & \textbf{\color{verdeLSE}Causal (\texttt{ProcesadorZUPTCausal})} \\
+      \midrule
+      Ventana GLRT ($w=41$) & \texttt{np.convolve(..., mode="same")} (usa futuro) & Buffers FIFO \texttt{deque(maxlen=41)} (solo pasado) \\
+      STFT ($f_{\text{human}}$) & Ventana \qty{3.0}{\second} sobre arreglo completo & \texttt{buf\_fft} (\qty{3.0}{\second}) actualizado cada \qty{0.20}{\second} \\
+      Detección de pisada & Morfología global (\texttt{closing}/\texttt{opening}) & \textbf{Máquina de estados} con histéresis ($\ge\qty{40}{\milli\second}$) \\
+      Núcleo $\mathbf{v}=\mathbf{0}$ (\texttt{zupt\_vel}) & Recorte simétrico de bordes ($\pm\qty{60}{\milli\second}$) & Retardo causal al inicio (\texttt{stance\_len} $> \qty{60}{\milli\second}$) \\
+      Gravedad $\mathbf{g}_{\text{reposo}}$ & Mediana global de todo el recorrido & Calibración inicial + \textbf{filtro IIR} ($0{,}995 / 0{,}005$) \\
+      Cierre de zancada & Bucle global al finalizar el CSV & \texttt{\_cerrar\_paso()} tras 5 muestras (\qty{10}{\milli\second}) de apoyo \\
+      \bottomrule
+    \end{tabular}%
+  }
+  \vspace{0.2cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Flujo muestra a muestra}
+        \scriptsize
+        En \texttt{procesar\_muestra()}, cada paquete $(\mathbf{a},\boldsymbol{\omega},\hat{\mathbf{q}})$ actualiza los \texttt{deque} de GLRT y STFT, evalúa la FSM e integra sobre los buffers del paso en curso (\texttt{swing\_dt/a/v/p}).
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{exampleblock}{Beneficio práctico del enfoque causal}
+        \scriptsize
+        Apto para streaming en tiempo real sin esperar el fin del recorrido; además, el \textbf{seguimiento IIR de $\mathbf{g}_{\text{reposo}}$} y el cierre paso a paso mejoran la estabilidad en altura ($\Delta Z$).
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}

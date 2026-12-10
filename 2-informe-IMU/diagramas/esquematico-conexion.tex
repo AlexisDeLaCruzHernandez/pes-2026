@@ -1,0 +1,98 @@
+% =====================================================================
+% Esquemático eléctrico y diagrama de conexionado: ESP32-S3 + MPU6050 + PC
+% Basado en app_mpu6050/boards/esp32s3_devkitc_esp32s3_procpu.overlay
+% =====================================================================
+\begin{figure}[H]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        font=\footnotesize,
+        board/.style={
+            draw=UTNBlue, fill=UTNBlue!6, rounded corners=4pt, very thick,
+            minimum width=4.3cm, minimum height=5.2cm, align=center
+        },
+        imu/.style={
+            draw=First, fill=First!6, rounded corners=4pt, very thick,
+            minimum width=3.9cm, minimum height=5.2cm, align=center
+        },
+        pc/.style={
+            draw=black!70, fill=UTNGray!60, rounded corners=4pt, very thick,
+            minimum width=3.2cm, minimum height=3.0cm, align=center
+        },
+        pinlbl/.style={font=\scriptsize\ttfamily, inner sep=2pt},
+        wire/.style={thick, -{Stealth[length=2.2mm]}},
+        biwire/.style={thick, {Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}},
+        pwr/.style={thick, color=naranjaTx},
+        gnd/.style={thick, color=black!80}
+    ]
+        % --- BLOQUES PRINCIPALES ---
+        \node[imu] (mpu) at (0, 0) {};
+        \node[font=\bfseries\small, color=First, align=center] at ([yshift=-0.55cm]mpu.north)
+            {Módulo IMU\\MPU6050 (GY-521)};
+        \node[font=\scriptsize, color=black!65, align=center] at ([yshift=0.55cm]mpu.south)
+            {Dir. I\textsuperscript{2}C: \texttt{0x68}\\($\pm\qty{16}{g}$, $\pm\qty{2000}{\degree\per\second}$)};
+
+        \node[board] (esp) at (7.3, 0) {};
+        \node[font=\bfseries\small, color=UTNBlue, align=center] at ([yshift=-0.55cm]esp.north)
+            {ESP32-S3 DevKitC\\(Zephyr RTOS)};
+        \node[font=\scriptsize, color=black!65, align=center] at ([yshift=0.55cm]esp.south)
+            {I\textsuperscript{2}C1 Fast (\qty{400}{\kilo\hertz})\\Madgwick @ \qty{500}{\hertz}};
+
+        \node[pc] (host) at (13.6, 0) {};
+        \node[font=\bfseries\small, color=black!85, align=center] at ([yshift=-0.55cm]host.north)
+            {PC Host\\(Python)};
+        \node[font=\scriptsize, color=black!70, align=center] at ([yshift=-0.20cm]host.center)
+            {\texttt{visualizer.py}\\ \texttt{calibrar\_zupt.py}\\ \texttt{zupt\_tiempo\_real.py}};
+
+        % --- PINES MPU6050 (lado derecho) ---
+        \coordinate (m_vcc) at ([yshift= 1.20cm]mpu.east);
+        \coordinate (m_gnd) at ([yshift= 0.55cm]mpu.east);
+        \coordinate (m_sda) at ([yshift=-0.10cm]mpu.east);
+        \coordinate (m_scl) at ([yshift=-0.75cm]mpu.east);
+        \coordinate (m_int) at ([yshift=-1.40cm]mpu.east);
+
+        \node[pinlbl, left=2pt of m_vcc] {VCC};
+        \node[pinlbl, left=2pt of m_gnd] {GND};
+        \node[pinlbl, left=2pt of m_sda] {SDA};
+        \node[pinlbl, left=2pt of m_scl] {SCL};
+        \node[pinlbl, left=2pt of m_int] {INT};
+
+        % --- PINES ESP32-S3 (lado izquierdo) ---
+        \coordinate (e_vcc) at ([yshift= 1.20cm]esp.west);
+        \coordinate (e_gnd) at ([yshift= 0.55cm]esp.west);
+        \coordinate (e_sda) at ([yshift=-0.10cm]esp.west);
+        \coordinate (e_scl) at ([yshift=-0.75cm]esp.west);
+        \coordinate (e_int) at ([yshift=-1.40cm]esp.west);
+
+        \node[pinlbl, right=2pt of e_vcc] {3V3};
+        \node[pinlbl, right=2pt of e_gnd] {GND};
+        \node[pinlbl, right=2pt of e_sda] {GPIO4 (SDA)};
+        \node[pinlbl, right=2pt of e_scl] {GPIO5 (SCL)};
+        \node[pinlbl, right=2pt of e_int] {GPIO6 (INT)};
+
+        % --- CONEXIONES MPU6050 <-> ESP32-S3 ---
+        \draw[pwr] (e_vcc) -- node[above=1pt, font=\scriptsize\color{naranjaTx}] {+\qty{3.3}{\volt} DC} (m_vcc);
+        \draw[gnd] (e_gnd) -- node[above=1pt, font=\scriptsize] {Referencia GND} (m_gnd);
+        \draw[biwire, color=UTNBlue] (m_sda) -- node[above=1pt, font=\scriptsize\color{UTNBlue}] {I\textsuperscript{2}C1 SDA (datos)} (e_sda);
+        \draw[wire, color=UTNBlue] (e_scl) -- node[above=1pt, font=\scriptsize\color{UTNBlue}] {I\textsuperscript{2}C1 SCL (\qty{400}{\kilo\hertz})} (m_scl);
+        \draw[wire, color=First] (m_int) -- node[above=1pt, font=\scriptsize\color{First}] {\texttt{DATA\_READY} (\qty{500}{\hertz})} (e_int);
+
+        % Nota de resistencias pull-up integradas en módulo GY-521
+        % \node[font=\tiny, color=black!65, align=center] at (3.55, -2.05)
+        %     {Pull-ups I\textsuperscript{2}C (\qty{4.7}{\kilo\ohm} a \qty{3.3}{\volt}) integrados en el módulo GY-521};
+
+        % --- CONEXIÓN ESP32-S3 <-> PC HOST (USB-UART0) ---
+        \draw[biwire, color=black!80] (esp.east) --
+            node[above=2pt, font=\scriptsize\bfseries] {USB / UART0}
+            node[below=2pt, font=\scriptsize\color{black!70}, align=center] {\qty{460800}{bps}\\Trama \texttt{0xAA55} \\ (\qty{51}{B})}
+            (host.west);
+
+        % Pines / puntos de unión
+        \foreach \p in {m_vcc, m_gnd, m_sda, m_scl, m_int, e_vcc, e_gnd, e_sda, e_scl, e_int} {
+            \fill[black!80] (\p) circle (1.5pt);
+        }
+    \end{tikzpicture}%
+    }
+    \caption{Esquemático eléctrico de interconexión entre el módulo IMU MPU6050, la placa ESP32-S3 DevKitC y la PC host conforme al archivo \textit{DeviceTree} (\texttt{esp32s3\_devkitc\_esp32s3\_procpu.overlay}).}
+    \label{fig:esquematico_conexion}
+\end{figure}

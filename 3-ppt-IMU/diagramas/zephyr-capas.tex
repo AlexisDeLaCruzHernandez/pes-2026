@@ -1,0 +1,19 @@
+% Diagrama de capas de portabilidad con Zephyr RTOS
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >=Stealth,
+  box/.style={
+    rectangle, rounded corners=3pt, draw=#1, fill=#1!8,
+    thick, minimum width=4.65cm, minimum height=0.68cm,
+    align=center, inner sep=3pt
+  },
+  arr/.style={->, thick, black!75}
+]
+  \node[box=naranjaTx] (dt) {\textbf{DeviceTree (\texttt{boards/*.overlay})}\\{\tiny I\textsuperscript{2}C rápido, \texttt{mpu6050@68}, INT GPIO, UART}};
+  \node[box=azulFPGA, below=0.26cm of dt] (drv) {\textbf{Zephyr Kernel + Sensor API}\\{\tiny \texttt{prj.conf}: FPU, \texttt{CONFIG\_SENSOR}, \texttt{K\_MSGQ}}};
+  \node[box=verdeLSE, below=0.26cm of drv] (app) {\textbf{Aplicación Portable (\texttt{src/main.c})}\\{\tiny Calibración (1000 muestras) + Madgwick ($\beta=0{,}03$)}};
+  \node[box=azulFPGA, below=0.26cm of app] (tx) {\textbf{Hilo UART (\texttt{serial\_tx\_thread})}\\{\tiny Paquete binario \texttt{0xAA55} ($\mathbf{a},\boldsymbol{\omega},\hat{\mathbf{q}}$) $\to$ PC}};
+  \draw[arr] (dt) -- (drv);
+  \draw[arr] (drv) -- (app);
+  \draw[arr] (app) -- (tx);
+\end{tikzpicture}

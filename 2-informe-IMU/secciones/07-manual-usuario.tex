@@ -1,0 +1,106 @@
+% =====================================================================
+% Apéndice A — Manual de Usuario
+% =====================================================================
+\section{Manual de Usuario}
+\label{sec:manual_usuario}
+
+Este apéndice describe los requisitos de entorno, el procedimiento de compilación y grabación del firmware sobre Zephyr RTOS y el flujo operativo completo de los scripts de Python para calibración, verificación y seguimiento 3D en tiempo real.
+
+\subsection{Requisitos de hardware y software}
+
+\begin{itemize}
+    \item \textbf{Hardware:} placa ESP32-S3 DevKitC, módulo IMU MPU6050 (GY-521) cableado conforme a la Figura~\ref{fig:esquematico_conexion} (\texttt{SDA=GPIO4}, \texttt{SCL=GPIO5}, \texttt{INT=GPIO6}, \texttt{3V3}, \texttt{GND}) y cable USB de datos conectado a la PC host.
+    \item \textbf{Entorno embebido:} Zephyr RTOS y Zephyr SDK configurados con la herramienta \texttt{west} y el soporte de \textit{blobs} para la familia \texttt{esp32s3}.
+    \item \textbf{Entorno Python (PC host):} Python~3.10 o superior con las dependencias declaradas en el archivo obligatorio \texttt{requirements.txt} del repositorio, cuya lista principal se resume en la Tabla~\ref{tab:dependencias_python}.
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Dependencias principales de Python requeridas en el entorno de ejecución (\texttt{requirements.txt}).}
+    \label{tab:dependencias_python}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[0.8,l,m] X[2.6,l,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Paquete & Función en el proyecto \\
+        \texttt{numpy} & Álgebra vectorial, operaciones con cuaterniones, FFT y matrices cinemáticas. \\
+        \texttt{scipy} & Detección de picos espectrales (\texttt{find\_peaks}) y morfología binaria (enfoque no causal). \\
+        \texttt{pandas} & Lectura estructurada de registros inerciales en formato CSV. \\
+        \texttt{matplotlib} & Gráficos de calibración interactiva (\textit{Slider}/\textit{Button}) y verificación 2D/3D. \\
+        \texttt{pyserial} & Comunicación UART de alta velocidad (\qty{460800}{bps}) con el ESP32-S3. \\
+        \texttt{vpython} & Renderizado 3D interactivo en navegador para Etapa 1 y trayectoria en tiempo real. \\
+    \end{tblr}
+\end{table}
+
+Para preparar un entorno virtual limpio e instalar exactamente las versiones congeladas del proyecto se ejecuta:
+
+\begin{lstlisting}[language=bash, caption={Creación del entorno virtual e instalación de dependencias Python.}, label={lst:venv}]
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+\end{lstlisting}
+
+\subsection{Compilación y grabación del firmware (Zephyr RTOS)}
+
+El firmware reside en el directorio \texttt{app\_mpu6050/}. Antes de compilar, seleccione el modo de operación en la línea~12 de \texttt{src/main.c}:
+\begin{itemize}
+    \item \texttt{\#define STREAM 0}: modo Etapa 1 (imprime cuaterniones ASCII \texttt{Q: q0, q1, q2, q3} a \qty{100}{\hertz} para \texttt{visualizer.py}).
+    \item \texttt{\#define STREAM 1}: modo Etapa 2 (transmite tramas binarias \texttt{0xAA55} de \qty{51}{\byte} a \qty{500}{\hertz} para grabación CSV o procesamiento ZUPT).
+\end{itemize}
+
+Desde el directorio raíz del proyecto embebido, compile y grabe el microcontrolador con \texttt{west}:
+
+\begin{lstlisting}[language=bash, caption={Compilación y flasheo del firmware en ESP32-S3 con Zephyr \texttt{west}.}, label={lst:west_build}]
+west build -p always -b esp32s3_devkitc/esp32s3/procpu app_mpu6050
+west flash
+\end{lstlisting}
+
+\begin{quote}
+    \textbf{Nota de calibración al encender:} tras alimentar o reiniciar el ESP32-S3, mantenga el pie inmóvil durante \qty{2}{\second} hasta que finalice \texttt{calibrate\_mpu6050()} (indicado por el mensaje \texttt{Calibracion OK} en consola). Si se detecta movimiento ($\sigma_\omega > \qty{0.05}{\radian\per\second}$), el firmware reintentará automáticamente hasta tres veces.
+\end{quote}
+
+Si se desea portar el proyecto a otra placa (por ejemplo ESP32-C3 o STM32), cree el archivo \texttt{boards/<placa>.overlay} declarando el alias \texttt{sensor-mpu6050}, el bus I\textsuperscript{2}C y el pin de interrupción, y reemplace el argumento \texttt{-b} de \texttt{west build}.
+
+\subsection{Flujo operativo de ejecución en PC}
+
+\subsubsection{Paso 1: Visualización de orientación 3D (Etapa 1)}
+Con el firmware compilado en \texttt{STREAM = 0}, verifique el puerto serie asignado (por ejemplo \texttt{/dev/ttyACM0} en Linux o \texttt{COMx} en Windows) dentro de \texttt{visualizer.py} y ejecute:
+
+\begin{lstlisting}[language=bash, caption={Ejecución del visualizador de orientación 3D de la Etapa 1.}, label={lst:run_etapa1}]
+python visualizer.py
+\end{lstlisting}
+
+Se abrirá automáticamente una pestaña en el navegador con el modelo 3D de la placa MPU6050 rotando en tiempo real y los valores instantáneos de \textit{roll}, \textit{pitch} y \textit{yaw}.
+
+\subsubsection{Paso 2: Calibración del detector ZUPT adaptativo}
+Fije firmemente la IMU sobre el empeine del calzado, compile el firmware con \texttt{STREAM = 1} y capture tres recorridos de $\sim 15$ a $\qty{25}{\second}$ a velocidad lenta, normal y rápida (\texttt{caminata\_lenta.csv}, \texttt{caminata\_normal.csv} y \texttt{caminata\_rapida.csv}, respetando \qty{2}{\second} en reposo al inicio y al final). Luego ejecute:
+
+\begin{lstlisting}[language=bash, caption={Ejecución de la herramienta interactiva de calibración ZUPT.}, label={lst:run_calib}]
+python calibrar_zupt.py
+\end{lstlisting}
+
+En cada ventana emergente ajuste el deslizador de $\log_{10}(\gamma)$ hasta que todas las pisadas reales queden cubiertas en verde sin falsos positivos ni falsos negativos y pulse \textit{``Guardar y Siguiente''}. Al concluir los tres regímenes se mostrará la curva cuadrática $\gamma(f_{\text{human}})$ y se generará automáticamente el archivo \texttt{zupt\_calib.json}.
+
+\subsubsection{Paso 3: Verificación \textit{offline} (No Causal y Causal)}
+Para auditar un recorrido grabado (por ejemplo \texttt{caminata\_rectangular.csv}) y generar las cuatro ventanas de diagnóstico (STFT/GLRT, comparación sin/con ZUPT, plano $X$--$Y$ con longitudes de zancada y trayectoria 3D), ejecute:
+
+\begin{lstlisting}[language=bash, caption={Verificación de un recorrido CSV con el procesador causal y no causal.}, label={lst:run_verif}]
+python verificar_zupt_causal.py caminata_rectangular.csv --calib zupt_calib.json
+python verificar_zupt.py caminata_rectangular.csv --calib zupt_calib.json
+\end{lstlisting}
+
+\subsubsection{Paso 4: Seguimiento 3D y métricas de marcha en tiempo real}
+Finalmente, para lanzar el visualizador 3D en vivo en \texttt{VPython} ---ya sea recibiendo datos directos por puerto serie o reproduciendo un CSV a velocidad real (\texttt{--vel 1.0})--- utilice:
+
+\begin{lstlisting}[language=bash, caption={Ejecución del visualizador 3D ZUPT en tiempo real (por puerto serie o reproducción de CSV).}, label={lst:run_tr}]
+# Modo en vivo desde puerto serie
+python zupt_tiempo_real.py --port /dev/ttyACM0 --baud 460800 --calib zupt_calib.json
+
+# Modo reproducción de ensayo grabado en tiempo real
+python zupt_tiempo_real.py --csv caminata_rectangular.csv --vel 1.0 --calib zupt_calib.json
+\end{lstlisting}
+
+Durante la ejecución, el panel HUD actualiza en vivo el conteo de pisadas, la frecuencia de marcha $f_{\text{human}}$ (a partir de la cual la cadencia resulta $120\,f_{\text{human}}$ pasos/min) y las coordenadas $(X, Y, Z)$, rotulando sobre el suelo la longitud de cada zancada completada.

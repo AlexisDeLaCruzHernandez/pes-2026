@@ -1,0 +1,50 @@
+% =====================================================================
+% Bloque 5 — Introducción al Algoritmo ZUPT
+% =====================================================================
+
+\begin{frame}{Biomecánica de la Marcha Peatonal con IMU en el Pie}
+  \centering
+  \resizebox{0.82\textwidth}{!}{\input{diagramas/ciclo-marcha-zupt.tex}}
+  \vspace{0.12cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \footnotesize
+      \begin{itemize}
+        \item \textbf{\color{azulFPGA}S1 (Impacto de talón):} el pie rota al contactar el suelo hasta quedar plano.
+        \item \textbf{\color{verdeLSE}ZVI (Intervalo de Velocidad Cero):} apoyo completo del pie; $\|\boldsymbol{\omega}\| \approx 0$ y $\|\mathbf{a}\| \approx g$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \footnotesize
+      \begin{itemize}
+        \item \textbf{\color{naranjaTx}S2 (Despegue):} elevación del talón hasta despegar la punta del suelo.
+        \item \textbf{\color{azulFPGA}S3 (Balanceo):} avance del pie en el aire hasta iniciar el paso siguiente.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{¿Qué es el Algoritmo ZUPT (\textit{Zero Velocity Update})?}
+  \begin{columns}[c]
+    \begin{column}{0.47\textwidth}
+      \textbf{\color{azulFPGA}Principio de funcionamiento}
+      \footnotesize
+      \begin{itemize}
+        \item Aprovecha una condición física natural de la marcha humana: \textbf{en cada pisada, el pie queda momentáneamente en reposo} ($\mathbf{v}_{\text{real}} = \mathbf{0}$).
+        \item Cuando el detector identifica un \textbf{ZVI}, el algoritmo \textbf{reinicia la velocidad estimada a cero}.
+        \item \textbf{Efecto clave:} corta la acumulación cuadrática/cúbica de deriva; el error solo crece durante el breve lapso de \textbf{una sola zancada} ($\sim\qty{0.5}{\second}$--$\qty{0.8}{\second}$).
+      \end{itemize}
+      \vspace{0.1cm}
+      \begin{exampleblock}{Ventaja sin hardware extra}
+        \footnotesize
+        Actúa como un ``sensor virtual'' de velocidad cero en cada paso, sin requerir GPS ni infraestructura externa.
+      \end{exampleblock}
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \centering
+      \resizebox{0.96\linewidth}{!}{\input{diagramas/deriva-integracion.tex}}
+      \vspace{0.1cm}
+      {\scriptsize\color{gray} El reinicio periódico en cada ZVI evita que el sesgo residual de velocidad se integre a lo largo de toda la trayectoria.}
+    \end{column}
+  \end{columns}
+\end{frame}

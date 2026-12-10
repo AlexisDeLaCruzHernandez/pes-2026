@@ -1,0 +1,174 @@
+% ======================================================================
+% Trabajo Práctico Final — Procesamiento Embebido de Señales (PES)
+% Seguimiento de Trayectoria 3D: Filtro de Madgwick y ZUPT Adaptativo
+% Universidad Tecnológica Nacional — Facultad Regional Avellaneda
+% ======================================================================
+\documentclass[DOC]{UTNLSE}
+
+% Rutas de búsqueda de gráficos
+\graphicspath{{images/}{./}}
+
+% ----------------------------------------------------------------------
+% PAQUETES ADICIONALES (sin duplicar los cargados por UTNLSE.cls)
+% ----------------------------------------------------------------------
+\usepackage{amsmath, amssymb, bm}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{
+    positioning,
+    shapes.geometric,
+    arrows.meta,
+    calc,
+    fit,
+    backgrounds,
+    decorations.pathreplacing,
+    babel
+}
+
+% Configuración de siunitx (convención decimal con coma en español)
+\sisetup{
+    output-decimal-marker={,},
+    per-mode=symbol,
+    group-separator={\,},
+    group-minimum-digits=4
+}
+
+% Codigo
+\usepackage[newfloat]{minted}
+\usepackage{accsupp}
+% ------------------------
+
+% --- Agregado de listado ---
+\setminted{
+    fontsize=\small,
+    breaklines=true,
+    breakanywhere=true,
+    frame=single,
+    rulecolor=black,
+    linenos=true,
+    xleftmargin=1.5em,
+    showspaces=false,
+    escapeinside={(*}{*)},
+    breaksymbolleft={},
+}
+
+\renewcommand{\theFancyVerbLine}{%
+    \footnotesize\color{gray}\noncopynumber{\arabic{FancyVerbLine}}%
+}
+
+\newcommand{\noncopynumber}[1]{%
+    \BeginAccSupp{ActualText={}}#1\EndAccSupp{}%
+}
+
+\newenvironment{longlisting}{
+    \par
+    \addvspace{5pt}
+    \captionsetup{type=listing, hypcap=false}
+}{
+    \par
+}
+
+\setlength{\textfloatsep}{5pt}
+\setlength{\intextsep}{5pt}
+% ---------------------------
+
+% --- Agregado de caption para listado ---
+\captionsetup[listing]{skip=-5pt, position=above, font={bf, color=UTNBlue, small}}
+\SetupFloatingEnvironment{listing}{name=Listado}
+% ----------------------------------------
+
+% Armonización de colores de diagramas TikZ con la paleta UTNLSE
+\definecolor{azulFPGA}{RGB}{0,92,153}    % Equivalente a UTNBlue
+\definecolor{verdeLSE}{RGB}{0,122,139}   % Equivalente a First
+\definecolor{naranjaTx}{RGB}{210,92,18}  % Acento cálido técnico
+\definecolor{grisClaro}{RGB}{232,233,235}% Equivalente a UTNGray
+\definecolor{codebg}{RGB}{246,247,249}
+\definecolor{codecomment}{RGB}{90,110,125}
+
+% Permite saltos de línea limpios con identificadores largos de código
+\emergencystretch=2em
+
+% Estilo de bloques de código (fuente monoespaciada Courier)
+\lstset{
+    basicstyle=\fontfamily{pcr}\selectfont\footnotesize,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{UTNGray!80!black},
+    frameround=tttt,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    numbersep=8pt,
+    keywordstyle=\bfseries\color{UTNBlue},
+    commentstyle=\itshape\color{codecomment},
+    stringstyle=\color{verdeLSE},
+    breaklines=true,
+    breakatwhitespace=true,
+    showstringspaces=false,
+    tabsize=4,
+    captionpos=b,
+    xleftmargin=1.5em,
+    framexleftmargin=1.2em,
+    literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+             {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+             {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {°}{{\textdegree}}1 {²}{{$^2$}}1
+             {Δ}{{$\Delta$}}1 {γ}{{$\gamma$}}1
+}
+
+\renewcommand{\lstlistingname}{Listado}
+
+% ----------------------------------------------------------------------
+% METADATOS DEL DOCUMENTO (Portada UTNLSE [DOC])
+% ----------------------------------------------------------------------
+\title{Trabajo Práctico Final}
+\subtitle{Seguimiento de Trayectoria 3D}
+\addauthor{Alexis}{De La Cruz Hernandez}
+\addauthor{Pablo}{Gomez}
+\course{Procesamiento Embebido de Señales}
+\laboratory{PES -- 2026}
+\coverimage{logo-universidad2.png}
+
+% ======================================================================
+% CUERPO DEL DOCUMENTO
+% ======================================================================
+\begin{document}
+
+\input{secciones/01-introduccion.tex}
+\input{secciones/02-marco-teorico.tex}
+\input{secciones/03-etapa1-orientacion.tex}
+\input{secciones/04-etapa2-zupt.tex}
+\input{secciones/05-verificacion-resultados.tex}
+\input{secciones/06-conclusiones.tex}
+
+% \clearpage
+% \appendix
+% \input{secciones/07-manual-usuario.tex}
+
+% ======================================================================
+% BIBLIOGRAFÍA (Normas APA)
+% ======================================================================
+\clearpage
+\begin{thebibliography}{99}
+
+\bibitem{madgwick2010}
+Madgwick, S.~O.~H. (2010). \textit{An efficient orientation filter for inertial and inertial/magnetic sensor arrays}. Report x-io and University of Bristol (UK).
+
+\bibitem{wang2024}
+Wang, X., Li, J., Xu, G., \& Wang, X. (2024). A Novel Zero-Velocity Interval Detection Algorithm for a Pedestrian Navigation System with Foot-Mounted Inertial Sensors. \textit{Sensors}, 24(3), 838. \url{https://doi.org/10.3390/s24030838}
+
+\bibitem{skog2010}
+Skog, I., Handel, P., Nilsson, J.-O., \& Rantakokko, J. (2010). Zero-Velocity Detection---An Algorithm Evaluation. \textit{IEEE Transactions on Biomedical Engineering}, 57(11), 2657--2666. \url{https://doi.org/10.1109/TBME.2010.2060723}
+
+\bibitem{mahony2008}
+Mahony, R., Hamel, T., \& Pflimlin, J.-M. (2008). Nonlinear Complementary Filters on the Special Orthogonal Group. \textit{IEEE Transactions on Automatic Control}, 53(5), 1203--1218. \url{https://doi.org/10.1109/TAC.2008.923738}
+
+\bibitem{invensense2013}
+InvenSense Inc. (2013). \textit{MPU-6000 and MPU-6050 Product Specification and Register Map (Rev.~3.4 / Rev.~4.2)}. TDK InvenSense.
+
+\bibitem{zephyr2025}
+The Linux Foundation. (2025). \textit{Zephyr Project Documentation: Sensor Subsystem, Devicetree and Kernel Services}. \url{https://docs.zephyrproject.org/}
+
+\end{thebibliography}
+
+\end{document}

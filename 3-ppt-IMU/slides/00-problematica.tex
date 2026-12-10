@@ -1,0 +1,71 @@
+% =====================================================================
+% Bloque 0 — Problemática Principal y Alcance del Proyecto
+% =====================================================================
+
+\begin{frame}{Problemática: Mapear el Movimiento Humano en 3D}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \textbf{\color{azulFPGA}¿Por qué navegación inercial peatonal?}
+      Existen varias formas de localizar y seguir una persona o un objeto, pero cada una tiene su ámbito de aplicación:
+      \small
+      \begin{itemize}
+        \item \textbf{GPS:} cuenta con resolución de metros, además, en interiores, subsuelos o edificios complejos la señal satelital se degrada o desaparece.
+        \item \textbf{Triangulación indoor:} sistemas UWB, Wi-Fi o cámaras ópticas exigen instalación previa y mayor costo.
+        \item \textbf{IMU de bajo costo + PES:} \textbf{Solución propuesta} utilizando acelerómetro + giroscopio triaxial montada en el pie o en el objeto a seguir.
+      \end{itemize}
+      \vspace{0.1cm}
+      \begin{block}{El desafío físico central}
+        \footnotesize
+        Conocer la \textbf{orientación 3D} en cada intante para rotar, descontar la gravedad $\mathbf{g}$ e integrar dos veces (posición).
+      \end{block}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \begin{exampleblock}{Cadena cinemática ideal}
+        \small
+        \begin{enumerate}
+          \item Medir $\mathbf{a}_S(t)$ y $\boldsymbol{\omega}_S(t)$ en el sensor.
+          \item Estimar orientación ${}^E_S\hat{\mathbf{q}}(t)$ (marco sensor $\rightarrow$ Tierra).
+          \item Proyectar y remover gravedad:
+            \[
+              \mathbf{a}_{\text{lin}} = \mathbf{q}\otimes\mathbf{a}_S\otimes\mathbf{q}^* - \mathbf{g}
+            \]
+          \item Integrar dos veces:
+            \[
+              \mathbf{a}_{\text{lin}} \xrightarrow{\int dt} \mathbf{v}(t) \xrightarrow{\int dt} \mathbf{p}(t)
+            \]
+        \end{enumerate}
+      \end{exampleblock}
+      % \vspace{0.15cm}
+      % {\footnotesize\color{naranjaTx}\faExclamationTriangle\;\textbf{Problema crítico:} el ruido y el \textit{bias} de una IMU de bajo costo crecen sin control al integrar.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Arquitectura del Sistema y Alcance del Proyecto}
+  \centering
+  \resizebox{0.98\textwidth}{!}{\input{diagramas/arquitectura-sistema.tex}}
+  \vspace{0.35cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Etapa 1 --- Orientación Embebida}
+        \small
+        \begin{itemize}
+          \item Adquisición de datos inerciales con \textbf{MPU6050} en un microcontrolador.
+          \item Fusión sensorial en tiempo real con el \textbf{filtro de Madgwick} en el $\mu$C.
+          \item Envío de cuaterniones a PC para visualización de orientación 3D.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Etapa 2 --- Trayectoria 3D con ZUPT}
+        \small
+        \begin{itemize}
+          % \item Detección adaptativa de velocidad cero (\textbf{ZUPT}) mediante FFT deslizante y estadístico \textbf{GLRT}.
+          \item Detección adaptativa de velocidad cero (\textbf{ZUPT}) mediante FFT y estadístico \textbf{GLRT}.
+          \item Compensación de la deriva acumulada en cada apoyo del pie.
+          \item Reconstrucción y visualización de trayectoria tridimensional en \textbf{Python}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}

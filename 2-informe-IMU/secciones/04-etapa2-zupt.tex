@@ -1,0 +1,240 @@
+% =====================================================================
+% Sección 4 — Etapa 2: Reconstrucción de Trayectoria 3D con ZUPT Adaptativo
+% =====================================================================
+\section{Etapa 2: Reconstrucción de Trayectoria 3D con ZUPT Adaptativo}
+\label{sec:etapa2}
+
+La Etapa 2 amplía el sistema embebido de la Etapa 1 incorporando en Python la calibración interactiva de umbrales, el detector ZUPT adaptativo en versiones no causal y causal, la corrección diferenciada de velocidad y cota vertical, el cálculo de métricas biomecánicas de marcha (pasos, zancada y cadencia) y un visualizador tridimensional en tiempo real.
+
+\subsection{Calibración interactiva del umbral dinámico (\texttt{calibrar\_zupt.py})}
+\label{subsec:calibracion_zupt}
+
+El desempeño del detector AWGF-ZVD depende de conocer tanto las estadísticas de ruido propias del conjunto sensor--calzado como la ley que vincula la frecuencia fundamental de marcha $f_{\text{human}}$ con el umbral óptimo $\gamma$. Para obtener esta caracterización de forma reproducible se desarrolló la herramienta interactiva \texttt{calibrar\_zupt.py}, que procesa secuencialmente tres registros de marcha a distinto ritmo: \texttt{caminata\_lenta.csv}, \texttt{caminata\_normal.csv} y \texttt{caminata\_rapida.csv}.
+
+Para cada archivo de calibración, el algoritmo ejecuta cuatro pasos:
+\begin{enumerate}
+    \item \textbf{Estimación de parámetros en reposo:} calcula la frecuencia de muestreo real $f_s$ a partir de la mediana de los intervalos $\Delta t$ válidos, y busca automáticamente la ventana deslizante de \qty{1}{\second} con menor varianza total en el giroscopio. Sobre dicho segmento quieto estima la gravedad de referencia $g_{\text{ref}}$ y las varianzas de ruido del acelerómetro ($\sigma_a^2$) y del giroscopio ($\sigma_\omega^2$).
+    \item \textbf{Extracción espectral de $f_{\text{human}}$:} descarta los tramos inicial y final en reposo ($\|\boldsymbol{\omega}\| \le \qty{0.5}{\radian\per\second}$), elimina la componente continua (DC) de la norma $\|\boldsymbol{\omega}\|$ y aplica una FFT real con \textit{zero-padding} a $N_{\text{FFT}} = 16\,384$ puntos (resolución espectral $\Delta f = f_s / N_{\text{FFT}} \approx \qty{0.031}{\hertz}$). Dentro de la banda fisiológica de 0.35 a 5.0 $\unit{\hertz}$, selecciona el pico dominante mediante detección por prominencia (\texttt{scipy.signal.find\_peaks}).
+    \item \textbf{Cálculo del estadístico GLRT y ajuste asistido:} evalúa $T(k)$ según la Ec.~\eqref{eq:glrt} con ventana $w = 41$ muestras ($\approx \qty{80}{\milli\second}$, suficiente para suavizar micro-vibraciones del impacto del talón). Mediante una interfaz gráfica en \texttt{Matplotlib} con deslizador (\textit{Slider}), el operador verifica visualmente el umbral $\log_{10}(\gamma)$ sugerido automáticamente (percentil~90 de los mínimos de apoyo más un margen de $0{,}20$) asegurando coincidencia exacta entre los apoyos detectados y las zancadas reales sin falsos negativos.
+    \item \textbf{Ajuste polinómico y exportación (\texttt{zupt\_calib.json}):} con los pares $(f_{\text{human},i},\; \gamma_i)$ validados en los tres regímenes, ajusta el polinomio continuo:
+    \begin{equation}
+        \gamma(f_{\text{human}}) = a\,f_{\text{human}}^3 + b\,f_{\text{human}}^2 + c\,f_{\text{human}} + d
+        \label{eq:polinomio_gamma}
+    \end{equation}
+    Al disponerse de tres regímenes calibrados, el ajuste adopta grado cuadrático exacto ($a = 0$, $b = 1\,247\,867{,}60$, $c = -1\,350\,334{,}87$, $d = 397\,475{,}34$), con saturación de seguridad en $f_{\text{eff}} \in [ \qty{0.50}{},\; \qty{1.30}{} ] \unit{\hertz}$ y piso mínimo $\gamma \ge 10$. El archivo \texttt{zupt\_calib.json} almacena además los promedios de $f_s$, $g_{\text{ref}}$, $\sigma_a^2$ y $\sigma_\omega^2$ para consumo directo de los módulos de verificación y tiempo real.
+\end{enumerate}
+
+\subsection{Enfoque no causal (\textit{offline}) frente a enfoque causal (tiempo real)}
+\label{subsec:causal_vs_nocausal}
+
+Durante el desarrollo de la Etapa 2 se implementaron dos procesadores ZUPT sobre la misma calibración \texttt{zupt\_calib.json}: un procesador \textbf{no causal} (\texttt{verificar\_zupt.py}) para análisis posterior de registros CSV completos, y un procesador estrictamente \textbf{causal} (\texttt{ProcesadorZUPTCausal} en \texttt{verificar\_zupt\_causal.py}) diseñado para operar muestra a muestra utilizando exclusivamente datos presentes y pasados, requisito indispensable para la ejecución en tiempo real.
+
+La Tabla~\ref{tab:causal_vs_nocausal} contrasta cada etapa algorítmica entre ambas implementaciones.
+
+\begin{table}[H]
+    \centering
+    \caption{Comparativa de arquitectura algorítmica entre el enfoque ZUPT no causal (\textit{offline}) y el enfoque causal (tiempo real).}
+    \label{tab:causal_vs_nocausal}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[0.9,l,m] X[1.5,l,m] X[1.6,l,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Etapa del algoritmo & No Causal (\texttt{verificar\_zupt.py}) & Causal (\texttt{ProcesadorZUPTCausal}) \\
+        Ventana GLRT ($w = 41$) & Convolución centrada \texttt{np.convolve(..., mode="same")} (emplea muestras futuras). & Buffers circulares FIFO \texttt{deque(maxlen=41)} alimentados solo con muestras pasadas. \\
+        STFT ($f_{\text{human}}$) & Ventana deslizante de \qty{3.0}{\second} sobre el arreglo completo pregrabado. & Buffer \texttt{buf\_fft} de \qty{3.0}{\second} recalculado cada \qty{0.20}{\second} en banda $[\qty{0.35}{},\; \qty{1.80}{}]\unit{\hertz}$. \\
+        Detección de pisada & Operaciones morfológicas globales (\texttt{binary\_closing} / \texttt{binary\_opening}). & Máquina de estados finitos (FSM) con histéresis de confirmación ($\ge \qty{40}{\milli\second}$). \\
+        Núcleo $\mathbf{v}=\mathbf{0}$ (\texttt{zupt\_vel}) & Recorte simétrico de bordes ($\pm\qty{60}{\milli\second}$) en torno a cada apoyo. & Retardo causal al inicio del apoyo (\texttt{stance\_len} $> \qty{60}{\milli\second}$). \\
+        Gravedad $\mathbf{g}_{\text{reposo}}$ & Mediana global calculada sobre todos los apoyos del recorrido. & Calibración inicial causal + filtro IIR de seguimiento ($0{,}995\,\mathbf{g}_{\text{reposo}} + 0{,}005\,\mathbf{a}_{\text{mundo}}$). \\
+        Cierre de zancada & Bucle global al finalizar el archivo CSV. & Invocación inmediata de \texttt{\_cerrar\_paso()} tras 5 muestras ($\approx \qty{10}{\milli\second}$) de apoyo pleno. \\
+    \end{tblr}
+\end{table}
+
+Un aspecto clave del diseño causal es el seguimiento adaptativo del vector gravedad en el marco mundo mediante un filtro recursivo IIR de primer orden activo exclusivamente durante el núcleo quieto de cada pisada (\texttt{zupt\_vel\_k} verdadero y $\|\boldsymbol{\omega}\| < \qty{0.25}{\radian\per\second}$):
+\begin{equation}
+    \mathbf{g}_{\text{reposo}}[k] = 0{,}995\,\mathbf{g}_{\text{reposo}}[k-1] + 0{,}005\,\mathbf{a}_{\text{mundo}}[k]
+    \label{eq:iir_gravedad}
+\end{equation}
+Este filtrado absorbe gradualmente los corrimientos lentos de inclinación o sesgo del acelerómetro sin contaminarse durante el balanceo. El Listado~\ref{lst:zupt_fsm} muestra el núcleo causal del cálculo GLRT y la máquina de estados con histéresis implementada en \texttt{procesar\_muestra()}.
+
+\begin{longlisting}
+\caption{Cálculo causal del estadístico GLRT y máquina de estados con histéresis (\texttt{verificar\_zupt\_causal.py}).}
+\label{lst:zupt_fsm}
+\begin{minted}{python}
+# 1. Estadístico GLRT causal en buffers circulares FIFO (w = 41 muestras)
+self.buf_acc.append(accel)
+a_bar = np.mean(self.buf_acc, axis=0)
+g_vec = self.g_ref * (a_bar / max(float(np.linalg.norm(a_bar)), 1e-6))
+
+err_acc = float(np.sum((accel - g_vec) ** 2)) / self.var_a
+err_gyr = float(np.sum(gyro ** 2)) / self.var_g
+self.buf_err.append(err_acc + err_gyr)
+self.buf_gnorm.append(gnorm)
+
+t_glrt = float(np.mean(self.buf_err))
+gnorm_suave = float(np.mean(self.buf_gnorm))
+
+# 3. Máquina de estados causal de pisada (histéresis >= 40 ms)
+min_len = max(3, int(round(0.04 * self.fs)))
+raw_cond = (t_glrt <= self.gamma_actual) and (gnorm_suave < 0.75)
+
+if not self.in_stance:
+    self.cnt_true = (self.cnt_true + 1) if raw_cond else 0
+    if self.cnt_true >= min_len:
+        self.in_stance = True
+        self.stance_len = self.cnt_true
+        self.cnt_false = 0
+else:
+    self.stance_len += 1
+    self.cnt_false = (self.cnt_false + 1) if (not raw_cond) else 0
+    if self.cnt_false >= min_len:
+        self.in_stance = False
+        self.stance_len = 0
+        self.cnt_true = 0
+
+recorte = int(round(self.recorte_borde_s * self.fs))
+zupt_vel_k = self.in_stance and (self.stance_len > recorte)
+\end{minted}
+\end{longlisting}
+
+\subsection{Integración de velocidad y posición: corrección X--Y y fusión de altura Z}
+\label{subsec:integracion_xyz}
+
+Durante toda la fase de balanceo (\texttt{not zupt\_vel\_k}), la aceleración lineal $\mathbf{a}_{\text{lin}} = \mathbf{a}_{\text{mundo}} - \mathbf{g}_{\text{reposo}}$ se integra mediante la regla de los trapecios, almacenando en memoria los vectores temporales del paso en curso (\texttt{swing\_dt}, \texttt{swing\_a}, \texttt{swing\_v}, \texttt{swing\_p}):
+\begin{equation}
+    \mathbf{v}_k = \mathbf{v}_{k-1} + \frac{1}{2}\left(\mathbf{a}_{\text{lin},k} + \mathbf{a}_{\text{lin},k-1}\right)\Delta t,
+    \qquad
+    \mathbf{p}_k = \mathbf{p}_{k-1} + \frac{1}{2}\left(\mathbf{v}_{k-1} + \mathbf{v}_k\right)\Delta t
+    \label{eq:trapecios}
+\end{equation}
+
+En el instante en que la FSM confirma el núcleo de la siguiente pisada (5 muestras de apoyo pleno, $\approx \qty{10}{\milli\second}$), la velocidad física real del pie debe ser nula; por lo tanto, el último valor integrado $\mathbf{v}_{\text{err}} = \mathbf{v}_{N_{\text{sw}}}$ cuantifica exactamente la deriva acumulada durante esa zancada. El método \texttt{\_cerrar\_paso()} descuenta $\mathbf{v}_{\text{err}}$ de forma diferenciada por eje antes de re-integrar la trayectoria corregida del paso:
+
+\begin{itemize}
+    \item \textbf{Corrección en plano horizontal ($X$--$Y$) por rampa lineal uniforme:} la deriva horizontal proviene principalmente de pequeños residuos de inclinación casi constantes a lo largo del balanceo, por lo que su efecto en velocidad crece linealmente con el índice de muestra $i \in \{0,\dots,N_{\text{sw}}-1\}$:
+    \begin{equation}
+        v_{x,i}^{\text{corr}} = v_{x,i} - \frac{i}{N_{\text{sw}}-1}\,v_{\text{err},x},
+        \qquad
+        v_{y,i}^{\text{corr}} = v_{y,i} - \frac{i}{N_{\text{sw}}-1}\,v_{\text{err},y}
+        \label{eq:corr_xy}
+    \end{equation}
+    \item \textbf{Corrección en eje vertical ($Z$) ponderada por \textit{jerk} $|\Delta a_z|$:} en dirección vertical, el mayor aporte de error se concentra en los transitorios impulsivos del despegue y del golpe de talón. Por ello se construye una función de pesos acumulada proporcional a la variación absoluta de aceleración vertical (\textit{jerk} discreto):
+    \begin{equation}
+        w_{z,i} = \frac{\sum_{m=0}^{i}\left(|\Delta a_{z,m}| + 10^{-3}\right)}{\sum_{m=0}^{N_{\text{sw}}-1}\left(|\Delta a_{z,m}| + 10^{-3}\right)},
+        \qquad
+        v_{z,i}^{\text{corr}} = v_{z,i} - w_{z,i}\,v_{\text{err},z}
+        \label{eq:corr_z}
+    \end{equation}
+\end{itemize}
+
+Tras re-integrar $\mathbf{v}^{\text{corr}}$ por trapecios desde la posición de la pisada anterior $\mathbf{p}_{m-1}$ (variable \texttt{p\_ancla} en el código), el sistema aplica una \textbf{fusión de cota vertical $Z$} capaz de distinguir automáticamente entre piso plano, rampas inclinadas y escaleras. Para ello calcula el versor horizontal de avance $\hat{\mathbf{u}}_{\text{mundo}}$ y lo rota al marco del sensor mediante el cuaternión mediano del apoyo $\hat{\mathbf{q}}_{\text{apoyo}}^*$:
+\begin{equation}
+    \hat{\mathbf{u}}_{\text{body}} = \hat{\mathbf{q}}_{\text{apoyo}}^* \otimes \hat{\mathbf{u}}_{\text{mundo}} \otimes \hat{\mathbf{q}}_{\text{apoyo}}
+    \label{eq:u_body}
+\end{equation}
+Luego proyecta la diferencia entre la dirección unitaria de la gravedad en el apoyo actual ($\hat{\mathbf{g}}_{\text{apoyo}}$) y la referencia horizontal inicial ($\hat{\mathbf{g}}_0$) sobre $\hat{\mathbf{u}}_{\text{body}}$ para estimar la pendiente del terreno $\alpha$ y el desnivel geométrico esperado de una rampa:
+\begin{equation}
+    \sin\alpha = \operatorname{clip}\!\left((\hat{\mathbf{g}}_{\text{apoyo}} - \hat{\mathbf{g}}_0)\cdot \hat{\mathbf{u}}_{\text{body}},\; -0{,}5,\; 0{,}5\right),
+    \qquad
+    \Delta z_{\text{rampa}} = d_{xy}\tan(\arcsin(\sin\alpha))
+    \label{eq:dz_rampa}
+\end{equation}
+donde $d_{xy}$ es el desplazamiento horizontal del paso. Finalmente se aplica una regla híbrida con umbral de \qty{0.16}{\meter} (altura característica de un escalón estándar):
+\begin{equation}
+    \Delta z_{\text{obj}} =
+    \begin{cases}
+        \Delta z_{\text{rampa}}, & \text{si } |\Delta z_{\text{inercial}} - \Delta z_{\text{rampa}}| \le \qty{0.16}{\meter} \quad (\text{piso plano o rampa}) \\
+        \Delta z_{\text{inercial}}, & \text{si } |\Delta z_{\text{inercial}} - \Delta z_{\text{rampa}}| > \qty{0.16}{\meter} \quad (\text{escalera})
+    \end{cases}
+    \label{eq:regla_hibrida_z}
+\end{equation}
+En piso plano o rampa, la regla anula la deriva vertical remanente; en una escalera ---donde el pie apoya horizontal sobre cada escalón ($\Delta z_{\text{rampa}} \approx 0$) pero existe un desnivel real superior a \qty{0.16}{\meter}--- preserva la integración inercial. El Listado~\ref{lst:cerrar_paso} presenta esta implementación en Python.
+
+\begin{longlisting}
+\caption{Corrección diferenciada por eje, fusión de cota $Z$ y registro de distancia de zancada en \texttt{\_cerrar\_paso()} (\texttt{verificar\_zupt\_causal.py}).}
+\label{lst:cerrar_paso}
+\begin{minted}{python}
+if n_sw > 2:
+    v_err = sw_v[-1].copy()
+
+    # Corrección lineal uniforme en el plano horizontal X-Y
+    rampa_xy = np.linspace(0.0, 1.0, n_sw)
+    sw_v[:, 0] -= rampa_xy * v_err[0]
+    sw_v[:, 1] -= rampa_xy * v_err[1]
+
+    # Corrección ponderada por jerk |da_z| en el eje vertical Z
+    da_z = np.abs(np.diff(sw_a[:, 2], prepend=sw_a[0, 2]))
+    pesos_z = np.cumsum(da_z + 1e-3)
+    pesos_z /= pesos_z[-1]
+    sw_v[:, 2] -= pesos_z * v_err[2]
+
+    # Re-integración trapezoidal de la zancada corregida
+    v_ext = np.vstack([np.zeros(3, dtype=np.float64), sw_v])
+    v_prom = 0.5 * (v_ext[:-1] + v_ext[1:])
+    sw_p = self.p_ancla + np.cumsum(v_prom * sw_dt[:, None], axis=0)
+
+# Fusión de cota Z (piso plano, rampa o escalera)
+dp_xy = sw_p[-1, :2] - self.p_ancla[:2]
+d_xy = float(np.linalg.norm(dp_xy))
+dz_inercial = float(sw_p[-1, 2] - self.p_ancla[2])
+if d_xy > 0.15 and len(self.stance_g_body) >= 3:
+    u_mundo = np.array([dp_xy[0] / d_xy, dp_xy[1] / d_xy, 0.0])
+    g_apoyo = np.median(np.asarray(self.stance_g_body), axis=0)
+    q_apoyo = np.median(np.asarray(self.stance_q), axis=0)
+    u_body = rotar_cuaternion_inverso_1d(q_apoyo, u_mundo)
+    sin_p = float(np.clip(np.dot(g_apoyo - self.g_body_0, u_body), -0.5, 0.5))
+    dz_rampa = d_xy * float(np.tan(np.arcsin(sin_p)))
+else:
+    dz_rampa = 0.0
+
+dz_obj = dz_inercial if abs(dz_inercial - dz_rampa) > 0.16 else dz_rampa
+sw_p[:, 2] += np.linspace(0.0, dz_obj - dz_inercial, n_sw)
+
+# Registro de pisada y longitud de zancada
+self.p_curr = sw_p[-1].copy()
+self.p_curr[2] = self.p_ancla[2] + dz_obj
+d_paso = float(np.linalg.norm(self.p_curr[:2] - self.p_ancla[:2]))
+self.pisadas.append(self.p_curr.copy())
+self.distancias_paso.append(d_paso)
+self.p_ancla = self.p_curr.copy()
+\end{minted}
+\end{longlisting}
+
+\subsection{Estimación de parámetros biomecánicos: pasos, zancada y cadencia}
+\label{subsec:metricas_marcha}
+
+En respuesta a la ampliación solicitada por los docentes de la cátedra, el procesador ZUPT causal extrae de manera nativa los tres parámetros espacio-temporales fundamentales de la marcha humana: \textbf{cantidad de pasos}, \textbf{longitud de zancada} y \textbf{cadencia}.
+
+Dado que el sistema emplea una única IMU montada en un solo pie, resulta esencial precisar la relación biomecánica entre los eventos detectados en el pie instrumentado y la marcha bilateral completa: cada ciclo entre dos apoyos consecutivos del mismo pie constituye una \textbf{zancada} (\textit{stride}) y abarca exactamente \textbf{dos pasos alternos} (uno del pie sensorizado y uno del pie contralateral). A partir de esta correspondencia, las métricas se definen y computan como sigue:
+
+\begin{enumerate}
+    \item \textbf{Cantidad de pisadas y pasos:} cada vez que \texttt{\_cerrar\_paso()} valida un apoyo plantar completo posterior a una fase de balanceo, agrega la posición final al registro \texttt{self.pisadas}:
+    \begin{equation}
+        N_{\text{pasos}} \approx 2\,N_{\text{pisadas}}
+        \label{eq:cantidad_pasos}
+    \end{equation}
+    \item \textbf{Longitud de zancada ($L_{\text{zancada},m}$) y distancia entre pasos:} al cerrar la $m$-ésima zancada entre la posición de la pisada anterior $\mathbf{p}_{m-1}$ y la nueva pisada confirmada $\mathbf{p}_{m}$, el algoritmo calcula la distancia euclidiana recorrida en el plano horizontal (variable \texttt{d\_paso} almacenada en \texttt{self.distancias\_paso}):
+    \begin{equation}
+        L_{\text{zancada},m} = \left\|\mathbf{p}_{m}^{(xy)} - \mathbf{p}_{m-1}^{(xy)}\right\|_2
+        = \sqrt{(x_m - x_{m-1})^2 + (y_m - y_{m-1})^2}
+        \label{eq:longitud_zancada}
+    \end{equation}
+    Para el etiquetado visual en gráficos 2D y en tiempo real se aplica un umbral mínimo de \qty{0.05}{\meter} que evita rotular micro-acomodamientos estáticos del pie. Bajo hipótesis de marcha simétrica, la longitud de paso unilateral media equivale a $L_{\text{paso},m} \approx \frac{1}{2} L_{\text{zancada},m}$.
+    \item \textbf{Cadencia de caminata ($C(t)$):} la rama espectral causal (\texttt{\_actualizar\_fft()}) calcula cada \qty{0.20}{\second} la frecuencia fundamental de ciclo de marcha del pie instrumentado $f_{\text{human}}(t)$ [\unit{\hertz}] en la banda de 0.35 a 1.80 $\unit{\hertz}$ sobre una ventana móvil de \qty{3.0}{\second}. Como cada ciclo completo comprende dos pasos en \qty{60}{\second} por minuto, la cadencia instantánea expresada en pasos por minuto resulta:
+    \begin{equation}
+        C(t) = 2 \cdot 60 \cdot f_{\text{human}}(t) = 120\,f_{\text{human}}(t) \qquad [\text{pasos/min}]
+        \label{eq:cadencia}
+    \end{equation}
+    Adicionalmente, cuando la energía de la ventana es nula ($\operatorname{std}(\|\boldsymbol{\omega}\|) < \qty{0.08}{\radian\per\second}$), el sistema informa $f_{\text{human}} = \qty{0}{\hertz}$ (usuario detenido) y fija un umbral de reposo conservador evaluado en \qty{0.55}{\hertz}.
+\end{enumerate}
+
+\subsection{Visualizador 3D de trayectoria en tiempo real (\texttt{zupt\_tiempo\_real.py})}
+\label{subsec:visualizador_tr}
+
+Para concretar la visualización en vivo de la Etapa 2 se implementó \texttt{zupt\_tiempo\_real.py}, que integra \texttt{ProcesadorZUPTCausal} dentro de una arquitectura concurrente productor--consumidor sobre \texttt{VPython}:
+\begin{itemize}
+    \item \textbf{Hilo productor (\texttt{hilo\_lector\_serial} / \texttt{hilo\_lector\_csv}):} recibe los paquetes inerciales en vivo desde el puerto serie o reproduce un archivo CSV grabado a velocidad ajustable (\texttt{--vel}), invocando \texttt{procesar\_muestra()} a \qty{500}{\hertz} y publicando en una cola segura entre hilos (\texttt{queue.Queue}) una actualización cada 8 muestras o de forma inmediata ante cada cierre de zancada (\texttt{evento\_paso}).
+    \item \textbf{Hilo consumidor gráfico (\qty{60}{\hertz}):} renderiza una grilla de suelo ($Z = 0$) con terna de referencia, una esfera indicadora del pie que cambia de color según el estado ZUPT (verde en apoyo $\mathbf{v}=\mathbf{0}$, cian en balanceo), una traza amarilla provisional durante el balanceo que es reemplazada por la trayectoria cian corregida al cerrar cada paso, marcadores naranjas en cada pisada rotulados con la longitud de zancada (\texttt{dist\_paso}) y un panel HUD flotante que exhibe en tiempo real la cantidad de pisadas acumuladas, la frecuencia de marcha $f_{\text{human}}$ y la posición actual $(X, Y, Z)$.
+\end{itemize}

@@ -1,0 +1,26 @@
+% =====================================================================
+% Sección 6 — Conclusiones y Posibles Mejoras Futuras
+% =====================================================================
+\section{Conclusiones y Posibles Mejoras}
+\label{sec:conclusiones}
+
+\subsection{Conclusiones}
+
+A lo largo del desarrollo de las dos etapas propuestas se alcanzó satisfactoriamente el objetivo del Trabajo Práctico Final: diseñar, implementar y validar experimentalmente un sistema completo de seguimiento inercial de trayectoria 3D de bajo costo basado en una IMU MPU6050, un microcontrolador ESP32-S3 bajo Zephyr RTOS y procesamiento adaptativo en Python. Las principales conclusiones técnicas son:
+
+\begin{enumerate}
+    \item \textbf{Arquitectura embebida portable y determinística (Etapa 1):} la implementación del firmware sobre Zephyr RTOS con descripción de hardware vía \textit{DeviceTree} (\texttt{.overlay}), disparo por interrupción \texttt{DATA\_READY} a \qty{500}{\hertz}, filtro DLPF verificado por hardware, cuantización temporal anti-\textit{jitter} y cola concurrente \texttt{K\_MSGQ} garantizó la adquisición sin pérdidas y permitió migrar el diseño original de ESP32-C3 a ESP32-S3 sin modificar el código C de aplicación.
+    \item \textbf{Eficacia del filtro de Madgwick en sistemas embebidos:} la formulación en cuaterniones unitarios con descenso de gradiente analítico (109 operaciones escalares por muestra y un único parámetro $\beta = 0{,}03$) resolvió la estimación de orientación 3D en tiempo real sobre la FPU del microcontrolador, evitando singularidades (\textit{gimbal lock}) y demostrando una relación costo--precisión superior frente a alternativas basadas en Kalman.
+    \item \textbf{Reducción crítica de deriva mediante ZUPT adaptativo causal (Etapa 2):} el detector AWGF-ZVD causal (STFT en ventana deslizante de \qty{3.0}{\second} + estadístico GLRT en buffers circulares + curva polinómica calibrada + máquina de estados con histéresis) redujo el error de cierre en el plano horizontal en más de un \qty{99.5}{\percent} (de \qty{60.7}{\meter} sin ZUPT a \qty{0.29}{\meter}) y acotó la deriva vertical sobre piso plano a \qty{-0.10}{\meter}, superando incluso al algoritmo no causal (\qty{0.31}{\meter} en $XY$ y \qty{-0.31}{\meter} en $Z$).
+    \item \textbf{Extracción consistente de métricas biomecánicas de marcha:} el cierre de zancada paso a paso junto con la estimación espectral continua permitió cuantificar en tiempo real la cantidad de pisadas/pasos (41 zancadas, $\approx 82$ pasos en el ensayo rectangular), la longitud de cada zancada (\qty{0.50}{\meter} en arranque, \qty{0.68}{\meter}--\qty{0.90}{\meter} en giros y \qty{0.93}{\meter}--\qty{1.29}{\meter} en tramos rectos) y la cadencia de caminata (96 a 120~pasos/min), verificando la correlación fisiológica directa entre aceleración del ritmo y elongación de la zancada.
+\end{enumerate}
+
+\subsection{Futura Etapa 3: mejoras tentativas}
+
+Como líneas de evolución natural del sistema, se identifican cuatro mejoras de alto impacto técnico:
+
+\begin{itemize}
+    \item \textbf{Compensación de deriva en rumbo (\textit{yaw}):} reemplazar la IMU de 6~DOF por una unidad MARG de 9~DOF con magnetómetro triaxial, habilitando la extensión magnética nativa del filtro de Madgwick~\cite{madgwick2010}, o incorporar un esquema de Reducción Heurística de Deriva (\textit{Heuristic Drift Reduction}, HDR) para suprimir el corrimiento angular residual en trayectos largos.
+    \item \textbf{Migración íntegra del ZUPT causal al microcontrolador:} dado que el procesamiento ZUPT causal opera estrictamente con buffers FIFO acotados y aritmética liviana, puede portarse íntegramente a C sobre el ESP32-S3 (aprovechando la librería CMSIS-DSP / ESP-DSP para la STFT) logrando un nodo autónomo independiente de la PC.
+    \item \textbf{Autonomía energética y enlace inalámbrico:} integrar una batería litio con etapa de gestión de carga y transmitir las tramas de posición o métricas biomecánicas mediante Bluetooth Low Energy (BLE) o Wi-Fi integrados en el ESP32-S3, eliminando el cableado USB durante las pruebas de campo.
+\end{itemize}

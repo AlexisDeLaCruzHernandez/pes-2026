@@ -1,0 +1,80 @@
+% =====================================================================
+% Bloque 7 — Ejemplos de Calibración (1 diapositiva por régimen + curva)
+% =====================================================================
+
+\begin{frame}{Calibración Interactiva (1/3): Caminata Lenta}
+  \centering
+  \vspace{0.12cm}
+  \includegraphics[width=0.95\textwidth,height=0.61\textheight,keepaspectratio]{calibracion/Calibrar_ZUPT_Lenta.png}
+  \vspace{0.14cm}
+  \begin{beamercolorbox}[sep=5pt,center,rounded=true]{block body}
+    \scriptsize
+    \textbf{\color{azulFPGA}\texttt{caminata\_lenta.csv}:}\;\;
+    $f_{\text{human}} = \qty{0.619}{\hertz}$ (74 pasos/min) \;\;|\;\;
+    $\log_{10}(\gamma) = 4{,}60$ ($\gamma = 39\,811$) \;\;|\;\;
+    \textbf{26 apoyos detectados}
+  \end{beamercolorbox}
+  \vspace{0.08cm}
+  {\scriptsize\color{gray} En marcha lenta los apoyos son prolongados y con baja energía residual $\Rightarrow$ un umbral $\gamma$ bajo detecta cada apoyo con precisión.}
+\end{frame}
+
+\begin{frame}{Calibración Interactiva (2/3): Caminata Normal}
+  \centering
+  \vspace{0.12cm}
+  \includegraphics[width=0.95\textwidth,height=0.61\textheight,keepaspectratio]{calibracion/Calibrar_ZUPT_Normal.png}
+  \vspace{0.14cm}
+  \begin{beamercolorbox}[sep=5pt,center,rounded=true]{block body}
+    \scriptsize
+    \textbf{\color{azulFPGA}\texttt{caminata\_normal.csv}:}\;\;
+    $f_{\text{human}} = \qty{0.774}{\hertz}$ (93 pasos/min) \;\;|\;\;
+    $\log_{10}(\gamma) = 5{,}00$ ($\gamma = 100\,000$) \;\;|\;\;
+    \textbf{19 apoyos detectados}
+  \end{beamercolorbox}
+  \vspace{0.08cm}
+  {\scriptsize\color{gray} Al aumentar la cadencia se incrementa la energía en los apoyos $\Rightarrow$ el umbral óptimo crece de $39\,811$ a $100\,000$.}
+\end{frame}
+
+\begin{frame}{Calibración Interactiva (3/3): Caminata Rápida}
+  \centering
+  \vspace{0.12cm}
+  \includegraphics[width=0.95\textwidth,height=0.61\textheight,keepaspectratio]{calibracion/Calibrar_ZUPT_Rapida.png}
+  \vspace{0.14cm}
+  \begin{beamercolorbox}[sep=5pt,center,rounded=true]{block body}
+    \scriptsize
+    \textbf{\color{azulFPGA}\texttt{caminata\_rapida.csv}:}\;\;
+    $f_{\text{human}} = \qty{0.960}{\hertz}$ (115 pasos/min) \;\;|\;\;
+    $\log_{10}(\gamma) = 5{,}40$ ($\gamma = 251\,189$) \;\;|\;\;
+    \textbf{16 apoyos detectados}
+  \end{beamercolorbox}
+  \vspace{0.08cm}
+  {\scriptsize\color{gray} En marcha rápida los apoyos son más breves y ruidosos $\Rightarrow$ se requiere elevar $\gamma$ para no perder detecciones ZUPT.}
+\end{frame}
+
+\begin{frame}{Curva Final Calibrada: Umbral ZUPT $\gamma(f_{\text{human}})$}
+  \centering
+  \vspace{0.06cm}
+  \includegraphics[width=0.82\textwidth,height=0.50\textheight,keepaspectratio]{calibracion/Calibrar_ZUPT_Umbral.png}
+  \vspace{0.12cm}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \centering
+      \renewcommand{\arraystretch}{1.12}
+      \scriptsize
+      \begin{tabular}{@{}lcccc@{}}
+        \toprule
+        \textbf{Régimen} & \textbf{$f_{\text{human}}$} & \textbf{Cadencia} & \textbf{$\log_{10}(\gamma)$} & \textbf{Umbral $\gamma$} \\
+        \midrule
+        Lenta  & \qty{0.619}{\hertz} & 74 pasos/min  & 4,60 & $39\,811$ \\
+        Normal & \qty{0.774}{\hertz} & 93 pasos/min  & 5,00 & $100\,000$ \\
+        Rápida & \qty{0.960}{\hertz} & 115 pasos/min & 5,40 & $251\,189$ \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{block}{Ajuste polinómico de grado 2}
+        \scriptsize
+        Interpola $\gamma(f_{\text{human}})$ de forma continua para adaptar el umbral en tiempo real ante cambios de ritmo durante el recorrido.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}

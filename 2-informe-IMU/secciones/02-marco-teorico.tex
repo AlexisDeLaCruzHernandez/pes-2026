@@ -1,0 +1,234 @@
+% =====================================================================
+% Sección 2 — Marco Teórico
+% =====================================================================
+\section{Marco Teórico}
+\label{sec:marco_teorico}
+
+\subsection{Cadena cinemática inercial y propagación del error}
+\label{subsec:cadena_cinematica}
+
+Una IMU de seis grados de libertad (6~DOF) mide en su propio sistema de coordenadas local ---sistema de referencia del sensor $S$--- la fuerza específica $\mathbf{a}_S(t)$ (aceleración lineal sumada a la reacción gravitacional) y la velocidad angular $\boldsymbol{\omega}_S(t)$. Para conocer el desplazamiento del pie en el sistema de referencia inercial fijo al suelo ---referencia de la Tierra $E$--- es necesario ejecutar tres operaciones sucesivas:
+
+\begin{enumerate}
+    \item Estimar la orientación instantánea ${}^E_S\hat{\mathbf{q}}(t)$ que vincula el marco $S$ con el marco $E$.
+    \item Rotar la aceleración medida al marco $E$ y remover el vector gravedad $\mathbf{g} = [0,\; 0,\; g]^T$:
+    \begin{equation}
+        \mathbf{a}_{\text{lin}}(t) = {}^E_S\hat{\mathbf{q}}(t) \otimes \mathbf{a}_S(t) \otimes {}^E_S\hat{\mathbf{q}}^*(t) - \mathbf{g}
+        \label{eq:acel_lineal}
+    \end{equation}
+    \item Integrar dos veces la aceleración lineal en el tiempo para obtener la velocidad $\mathbf{v}(t)$ y la posición $\mathbf{p}(t)$:
+    \begin{equation}
+        \mathbf{v}_k = \mathbf{v}_{k-1} + \mathbf{a}_{\text{lin},k}\,\Delta t,
+        \qquad
+        \mathbf{p}_k = \mathbf{p}_{k-1} + \mathbf{v}_{k-1}\,\Delta t
+        \label{eq:doble_integracion}
+    \end{equation}
+\end{enumerate}
+
+El principal obstáculo de la navegación inercial con sensores MEMS radica en la amplificación temporal de cualquier error residual. Si la orientación estimada presenta un desvío angular pequeño $\delta\theta$ respecto de la horizontal, una fracción de la gravedad se proyecta sobre el plano horizontal como si fuera una aceleración lineal espuria:
+\begin{equation}
+    \delta a \approx g\sin(\delta\theta)
+    \label{eq:error_gravedad}
+\end{equation}
+Al integrar dos veces una aceleración falsa constante $\delta a$, el error en velocidad crece linealmente con el tiempo ($\delta v \propto \delta a\, t$) y el error en posición crece de forma \textbf{cuadrática} ($\delta p \approx \frac{1}{2}\delta a\, t^2$).
+
+Si además existe un sesgo no compensado en el giroscopio ($\delta\omega$), el ángulo de inclinación deriva linealmente ($\delta\theta \approx \delta\omega\, t$), haciendo que el error de posición crezca de manera \textbf{cúbica} ($\delta p \propto \frac{1}{6}g\,\delta\omega\, t^3$).
+
+Para dimensionar el fenómeno, basta considerar un error de orientación de apenas $\delta\theta = \qty{1}{\degree}$: por la Ec.~\eqref{eq:error_gravedad}, se induce una aceleración falsa $\delta a \approx \qty{9.81}{\meter\per\second\squared}\cdot\sin(\qty{1}{\degree}) \approx \qty{0.17}{\meter\per\second\squared}$, lo cual produce tras solo \qty{10}{\second} de integración libre una deriva espacial de $\delta p \approx \qty{8.5}{\meter}$.
+
+En ensayos reales de menos de un minuto con el MPU6050 sin corrección, la posición calculada diverge entre \qty{48}{\meter} y \qty{60}{\meter}.
+
+\subsection{Representación de orientación mediante cuaterniones unitarios}
+\label{subsec:cuaterniones}
+
+Tradicionalmente, la orientación de un cuerpo rígido se describe mediante tres ángulos de Euler, \textit{yaw}, $\psi$, \textit{pitch}, $\theta$ y \textit{roll}, $\phi$, aplicados en un orden secuencial fijo. Esta parametrización presenta tres limitaciones severas para sistemas embebidos de seguimiento de movimiento:
+
+\begin{itemize}
+    \item Depende del orden de rotación elegido.
+    \item Exige evaluar múltiples funciones trigonométricas en cada paso.
+    \item Sufre la singularidad matemática conocida como \textit{gimbal lock} cuando el cabeceo se aproxima a $\theta = \pm\qty{90}{\degree}$, instante en que dos ejes de rotación colapsan y se pierde un grado de libertad.
+\end{itemize}
+    
+Los \textbf{cuaterniones unitarios} representan cualquier orientación tridimensional como una única rotación de ángulo $\theta$ alrededor de un eje unitario $\hat{\mathbf{r}} = [r_x,\, r_y,\, r_z]^T$ mediante un vector hipercomplejo de cuatro componentes reales con norma unitaria ($\|\hat{\mathbf{q}}\| = 1$)~\cite{madgwick2010}:
+\begin{equation}
+    {}^A_B\hat{\mathbf{q}} = \begin{bmatrix} q_1 & q_2 & q_3 & q_4 \end{bmatrix}
+    = \begin{bmatrix} \cos\dfrac{\theta}{2} & -r_x\sin\dfrac{\theta}{2} & -r_y\sin\dfrac{\theta}{2} & -r_z\sin\dfrac{\theta}{2} \end{bmatrix}
+    \label{eq:cuaternion_def}
+\end{equation}
+donde la notación ${}^A_B\hat{\mathbf{q}}$ indica la orientación del marco $B$ expresada respecto del marco $A$. Las operaciones fundamentales utilizadas a lo largo del firmware y del procesamiento en Python son:
+
+\begin{itemize}
+    \item \textbf{Conjugado (inversión del marco de referencia):}
+    \begin{equation}
+        {}^B_A\hat{\mathbf{q}} = {}^A_B\hat{\mathbf{q}}^* = \begin{bmatrix} q_1 & -q_2 & -q_3 & -q_4 \end{bmatrix}
+        \label{eq:cuaternion_conj}
+    \end{equation}
+    \item \textbf{Producto de Hamilton ($\otimes$, asociativo y no conmutativo):} dados $\mathbf{a} = [a_1, a_2, a_3, a_4]$ y $\mathbf{b} = [b_1, b_2, b_3, b_4]$, permite componer orientaciones consecutivas (${}^A_C\hat{\mathbf{q}} = {}^B_C\hat{\mathbf{q}} \otimes {}^A_B\hat{\mathbf{q}}$) según:
+    \begin{equation}
+        \mathbf{a} \otimes \mathbf{b} =
+        \begin{bmatrix}
+            a_1 b_1 - a_2 b_2 - a_3 b_3 - a_4 b_4 \\
+            a_1 b_2 + a_2 b_1 + a_3 b_4 - a_4 b_3 \\
+            a_1 b_3 - a_2 b_4 + a_3 b_1 + a_4 b_2 \\
+            a_1 b_4 + a_2 b_3 - a_3 b_2 + a_4 b_1
+        \end{bmatrix}^T
+        \label{eq:hamilton}
+    \end{equation}
+    \item \textbf{Rotación de un vector 3D:} un vector $\mathbf{v} = [v_x, v_y, v_z]^T$ expresado como cuaternión puro $[0, v_x, v_y, v_z]$ cambia del marco $A$ al marco $B$ mediante el producto sándwich:
+    \begin{equation}
+        {}^B\mathbf{v} = {}^A_B\hat{\mathbf{q}} \otimes {}^A\mathbf{v} \otimes {}^A_B\hat{\mathbf{q}}^*
+        \label{eq:rotacion_vector}
+    \end{equation}
+    \item \textbf{Ecuación diferencial cinemática angular:} dada la velocidad angular medida por el giroscopio en el marco del sensor ${}^S\boldsymbol{\omega}_t = [0,\; \omega_x,\; \omega_y,\; \omega_z]$, la derivada temporal del cuaternión de orientación es:
+    \begin{equation}
+        {}^S_E\dot{\mathbf{q}}_{\omega,t} = \frac{1}{2}\,{}^S_E\hat{\mathbf{q}}_{\text{est},t-1} \otimes {}^S\boldsymbol{\omega}_t
+        \label{eq:cinematica_cuaternion}
+    \end{equation}
+\end{itemize}
+
+A partir del cuaternión unitario estimado pueden extraerse en cualquier momento, solo con fines de interpretación visual, los ángulos de Euler convencionales sin propagar singularidades al núcleo de cálculo.
+
+\subsection{Fusión de sensores y comparativa de filtros de orientación}
+\label{subsec:comparativa_filtros}
+
+En una IMU de 6~DOF, el giroscopio y el acelerómetro poseen características frecuenciales complementarias:
+\begin{itemize}
+    \item El \textbf{giroscopio} ofrece una excelente respuesta dinámica ante movimientos rápidos y es insensible a las aceleraciones lineales del pie, pero su integración acumula deriva angular (\textit{drift}) debido al ruido y al corrimiento térmico de su \textit{bias}.
+    \item El \textbf{acelerómetro} provee una referencia absoluta de inclinación (\textit{roll} y \textit{pitch}) respecto del vector gravedad $\mathbf{g}$ libre de deriva a largo plazo, pero se ve severamente contaminado por aceleraciones lineales e impactos durante la marcha, además de ser ciego a rotaciones alrededor del eje vertical (\textit{yaw}).
+\end{itemize}
+
+El objetivo de un filtro de fusión sensorial es combinar la precisión de alta frecuencia del giroscopio con la referencia estable de baja frecuencia del acelerómetro. En la literatura se destacan tres familias de algoritmos:
+
+\begin{enumerate}
+    \item \textbf{Filtro de Kalman Extendido (EKF):} estándar en unidades comerciales de alto costo (Xsens, VectorNav). Linealiza la cinemática no lineal mediante matrices Jacobianas y actualiza covarianzas de estado ($P, Q, R$) en cada iteración. Su elevada carga computacional (inversiones matriciales), la complejidad de sintonización y la exigencia de frecuencias de muestreo altas en implementaciones comerciales lo hacen costoso para microcontroladores livianos~\cite{madgwick2010}.
+    \item \textbf{Filtro Complementario de Mahony:} emplea un controlador proporcional-integral ($K_p, K_i$) sobre el error vectorial entre la gravedad medida y la estimada~\cite{mahony2008}. Presenta bajo costo computacional y compensa el \textit{bias} giroscópico mediante la rama integral, pero exige sintonizar dos ganancias acopladas.
+    \item \textbf{Filtro de Madgwick:} formula la alineación del acelerómetro como un problema de optimización resuelto con un único paso de descenso de gradiente analítico en espacio de cuaterniones~\cite{madgwick2010}. Requiere únicamente \textbf{109 operaciones escalares} por iteración en modo IMU (sin inversiones matriciales), se gobierna por un \textbf{único parámetro físico} $\beta$ y conserva elevada precisión incluso a bajas frecuencias de muestreo (desde \qty{10}{\hertz}).
+\end{enumerate}
+
+La Figura~\ref{fig:diagrama_madgwick} ilustra la arquitectura completa del filtro.
+
+\begin{figure}[H]
+    \centering
+    \resizebox{0.92\textwidth}{!}{\input{diagramas/filtro-madgwick.tex}}
+    \caption{Diagrama en bloques del filtro de orientación de Madgwick en modo IMU (adaptado de Madgwick~\cite{madgwick2010}).}
+    \label{fig:diagrama_madgwick}
+\end{figure}
+
+
+La Tabla~\ref{tab:comparativa_filtros} resume los criterios de diseño comparados y la Tabla~\ref{tab:error_rms_madgwick} reproduce los resultados de validación publicados por Madgwick~\cite{madgwick2010} frente a un sistema óptico de referencia, donde el filtro de Madgwick reduce el error cuadrático medio (RMS) entre un \qty{19}{\percent} y un \qty{39}{\percent} respecto del filtro de Kalman.
+
+\begin{table}[H]
+    \centering
+    \caption{Comparativa de enfoques de fusión sensorial para orientación embebida.}
+    \label{tab:comparativa_filtros}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[1.3,l,m] X[1,c,m] X[1,c,m] X[1.1,c,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Criterio & EKF & Mahony & Madgwick (elegido) \\
+        Costo computacional en MCU & Alto (matrices) & Bajo & Muy bajo (109 ops) \\
+        Desempeño a baja $f_s$ & Limitado & Bueno & Excelente ($\ge\qty{10}{\hertz}$) \\
+        Parámetros a sintonizar & Matrices $P, Q, R$ & $K_p,\; K_i$ & Único parámetro $\beta$ \\
+        Complejidad de código & Alta & Baja & Baja \\
+    \end{tblr}
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \caption{Error RMS estático y dinámico reportado frente a referencia óptica (promedio de 8 ensayos, adaptado de Madgwick~\cite{madgwick2010}).}
+    \label{tab:error_rms_madgwick}
+    \begin{tblr}{
+        width = 0.94\textwidth,
+        colspec = {X[1.1,l,m] X[1,c,m] X[1,c,m] X[1,c,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Régimen ($\phi / \theta$) & Kalman (EKF) & Madgwick IMU & Reducción relativa \\
+        Estático & \qty{0.79}{\degree} / \qty{0.82}{\degree} & \qty{0.59}{\degree} / \qty{0.50}{\degree} & \qty{-25}{\percent} / \qty{-39}{\percent} \\
+        Dinámico & \qty{0.77}{\degree} / \qty{0.85}{\degree} & \qty{0.62}{\degree} / \qty{0.67}{\degree} & \qty{-19}{\percent} / \qty{-21}{\percent} \\
+    \end{tblr}
+\end{table}
+
+\subsection{Fundamento del algoritmo ZUPT y detección adaptativa AWGF-ZVD}
+\label{subsec:zupt_teoria}
+
+Aunque el filtro de Madgwick resuelve la orientación con bajo costo computacional, como se expuso en la Sección~\ref{subsec:cadena_cinematica}, la doble integración libre de la aceleración lineal diverge rápidamente. Para acotar el error sin añadir hardware externo se recurre a una propiedad biomecánica periódica de los humanos cuando la IMU se fija al pie.
+
+\subsubsection{Ciclo de marcha y principio de velocidad cero}
+
+En cada paso completo de un pie se distinguen cuatro fases sucesivas, esquematizadas en la Figura~\ref{fig:ciclo_marcha}: impacto de talón (\textbf{S1}), apoyo plantar completo o intervalo de velocidad cero (\textbf{ZVI}, \textit{Zero-Velocity Interval}), despegue del pie (\textbf{S2}) y fase de balanceo aéreo (\textbf{S3}).
+
+\begin{figure}[H]
+    \centering
+    \resizebox{0.92\textwidth}{!}{\input{diagramas/ciclo-marcha-zupt.tex}}
+    \caption{Fases periódicas del ciclo de marcha peatonal sobre la norma de velocidad angular $\|\boldsymbol{\omega}\|$ medida por la IMU montada en el pie.}
+    \label{fig:ciclo_marcha}
+\end{figure}
+
+Durante el intervalo \textbf{ZVI}, la planta del pie permanece momentáneamente fija respecto del suelo, verificándose físicamente que $\mathbf{v}_{\text{real}} = \mathbf{0}$, $\|\boldsymbol{\omega}\| \approx 0$ y $\|\mathbf{a}\| \approx g$. El algoritmo \textbf{ZUPT} (\textit{Zero Velocity Update}) aprovecha cada detección de ZVI como un ``sensor virtual'' que fuerza a cero la velocidad acumulada y compensa la deriva residual generada durante la fase de balanceo inmediatamente anterior. Tal como se ilustra en la Figura~\ref{fig:deriva_integracion}, este reinicio periódico transforma una deriva divergente sin límite en un error de tipo diente de sierra acotado a la breve duración de una sola zancada ($\sim\qty{0.5}{\second}$ a $\qty{0.8}{\second}$).
+
+\begin{figure}[H]
+    \centering
+    \resizebox{0.78\textwidth}{!}{\input{diagramas/deriva-integracion.tex}}
+    \caption{Comparación conceptual de la evolución del error de velocidad $|\delta v|$ bajo integración libre frente al reinicio periódico mediante ZUPT en cada ZVI.}
+    \label{fig:deriva_integracion}
+\end{figure}
+
+\subsubsection{Limitación del umbral fijo y arquitectura adaptativa AWGF-ZVD}
+
+Los detectores ZUPT clásicos comparan un estadístico de movimiento contra un umbral constante $\gamma$. Sin embargo, al variar la velocidad de marcha (caminata lenta, normal, rápida o trote), la energía vibratoria residual durante el apoyo y la duración efectiva del ZVI cambian de manera sustancial~\cite{wang2024}. Un umbral demasiado alto produce falsos positivos durante el balanceo (frenando artificialmente pasos reales), mientras que un umbral demasiado bajo omite apoyos verdaderos y deja sin corregir la deriva acumulada. La Figura~\ref{fig:error_umbral_fijo} muestra ambos escenarios de falla documentados en la literatura.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{detection-error-zupt-1.png}
+        \caption{Falso positivo puntual previo al apoyo real.}
+        \label{fig:error_zupt_1}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{detection-error-zupt-2.png}
+        \caption{Múltiples detecciones fragmentadas en transición.}
+        \label{fig:error_zupt_2}
+    \end{subfigure}
+    \caption{Ejemplos de detección errónea de intervalos ZVI al emplear un umbral constante $\gamma$ que no se corresponde con el ritmo de caminata (Wang et al.~\cite{wang2024}).}
+    \label{fig:error_umbral_fijo}
+\end{figure}
+
+Para superar esta limitación sin recurrir a modelos pesados de aprendizaje automático, el proyecto implementa el enfoque adaptativo por frecuencia de marcha \textbf{AWGF-ZVD} (\textit{Adaptive Window Gait Frequency Zero-Velocity Detector}) propuesto por Wang et al.~\cite{wang2024}, cuyo flujo se representa en la Figura~\ref{fig:zupt_workflow}.
+
+\begin{figure}[H]
+    \centering
+    \resizebox{0.62\textwidth}{!}{\input{diagramas/zupt-workflow.tex}}
+    \caption{Diagrama de flujo del detector ZUPT adaptativo basado en frecuencia de marcha y GLRT (adaptado de Wang et al.~\cite{wang2024}).}
+    \label{fig:zupt_workflow}
+\end{figure}
+
+El detector combina dos ramas paralelas:
+\begin{enumerate}
+    \item \textbf{Rama espectral (STFT sobre el giroscopio):} sobre la norma euclidiana de la velocidad angular $\|\boldsymbol{\omega}_k\| = \sqrt{\omega_{x,k}^2 + \omega_{y,k}^2 + \omega_{z,k}^2}$  (magnitud invariante al montaje del sensor) se aplica una Transformada de Fourier en ventana móvil (STFT) para identificar el pico espectral dominante en la banda fisiológica de marcha, obteniendo la frecuencia fundamental instantánea de ciclo de paso $f_{\text{human}}(t)$. A partir de $f_{\text{human}}(t)$ se evalúa una curva polinómica calibrada que entrega el umbral dinámico $\gamma_k = \gamma(f_{\text{human}})$.
+    \item \textbf{Rama estadística (GLRT --- \textit{Generalized Likelihood Ratio Test}):} evalúa la hipótesis nula $H_0$ (pie en movimiento) frente a la hipótesis alternativa $H_1$ (pie estacionario, ZVI) ponderando simultáneamente la desviación de la aceleración respecto de la gravedad local y la energía angular en una ventana de $w$ muestras~\cite{skog2010}:
+    \begin{equation}
+        T(k) = \frac{1}{w}\sum_{j=k-w+1}^{k}
+        \left(
+            \frac{1}{\sigma_a^2}\left\|\mathbf{a}_j - g_{\text{ref}}\,\frac{\bar{\mathbf{a}}_k}{\|\bar{\mathbf{a}}_k\|}\right\|^2
+            + \frac{1}{\sigma_\omega^2}\|\boldsymbol{\omega}_j\|^2
+        \right)
+        \label{eq:glrt}
+    \end{equation}
+    donde $\bar{\mathbf{a}}_k = \frac{1}{w}\sum_{j=k-w+1}^{k}\mathbf{a}_j$ es el vector aceleración medio en la ventana, $g_{\text{ref}}$ es la magnitud gravitacional calibrada en reposo y $\sigma_a^2$, $\sigma_\omega^2$ representan las varianzas de ruido en reposo del acelerómetro y giroscopio respectivamente. La regla de decisión resulta:
+    \begin{equation}
+        \begin{cases}
+            H_1 \text{ (ZVI, }\mathbf{v}=\mathbf{0}\text{):} & T(k) \le \gamma_k \\
+            H_0 \text{ (movimiento):} & T(k) > \gamma_k
+        \end{cases}
+        \label{eq:glrt_decision}
+    \end{equation}
+\end{enumerate}
+De este modo, la detección se adapta continuamente a aceleraciones o desaceleraciones del caminante dentro de un mismo recorrido, manteniendo un costo computacional reducido y apto para operación causal en tiempo real.

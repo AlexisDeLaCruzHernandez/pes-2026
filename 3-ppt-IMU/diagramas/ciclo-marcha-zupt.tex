@@ -1,0 +1,53 @@
+% Esquema conceptual periódico del ciclo de marcha: 2 ciclos idénticos (S1 -> ZVI -> S2 -> S3)
+\begin{tikzpicture}[font=\scriptsize, >=Stealth]
+  % Dos ciclos completos e idénticos de período T = 4.6 unidades
+  \foreach \xoff/\lbl in {0.0/1, 4.6/2} {
+    % Bandas de fases
+    \fill[azulFPGA!10]  (\xoff+0.00, 0) rectangle (\xoff+0.85, 2.45);
+    \fill[verdeLSE!18]  (\xoff+0.85, 0) rectangle (\xoff+2.05, 2.45);
+    \fill[naranjaTx!13] (\xoff+2.05, 0) rectangle (\xoff+2.95, 2.45);
+    \fill[azulFPGA!6]   (\xoff+2.95, 0) rectangle (\xoff+4.60, 2.45);
+
+    % Separador vertical de ciclo
+    \draw[dotted, black!35, thick] (\xoff+4.60, 0) -- (\xoff+4.60, 2.55);
+
+    % Forma de onda idéntica en cada ciclo (norma del giroscopio ||omega||)
+    % S1: pico de impacto de talón | ZVI: meseta ~0 | S2: pico de despegue | S3: domo de balanceo
+    \draw[very thick, azulFPGA, smooth]
+      plot coordinates {
+        (\xoff+0.00, 0.55) (\xoff+0.25, 1.45) (\xoff+0.48, 1.78) (\xoff+0.72, 0.55) (\xoff+0.90, 0.12)
+        (\xoff+1.45, 0.10) (\xoff+2.00, 0.12)
+        (\xoff+2.25, 1.20) (\xoff+2.52, 2.08) (\xoff+2.82, 1.45) (\xoff+2.98, 1.12)
+        (\xoff+3.35, 1.55) (\xoff+3.80, 1.72) (\xoff+4.25, 1.25) (\xoff+4.60, 0.55)
+      };
+
+    % Etiquetas superiores de fases
+    \node[font=\scriptsize\bfseries, color=azulFPGA]  at (\xoff+0.425, 2.25) {S1};
+    \node[font=\scriptsize\bfseries, color=verdeLSE]  at (\xoff+1.450, 2.25) {ZVI};
+    \node[font=\scriptsize\bfseries, color=naranjaTx] at (\xoff+2.500, 2.25) {S2};
+    \node[font=\scriptsize\bfseries, color=azulFPGA]  at (\xoff+3.775, 2.25) {S3};
+  }
+
+  % Etiquetas descriptivas bajo el primer ciclo
+  \node[align=center, font=\tiny, color=black!75]           at (0.425, -0.34) {Impacto\\talón};
+  \node[align=center, font=\tiny, color=verdeLSE!90!black]  at (1.450, -0.34) {\textbf{Apoyo}\\($\mathbf{v}\!=\!\mathbf{0}$)};
+  \node[align=center, font=\tiny, color=black!75]           at (2.500, -0.34) {Despegue\\talón};
+  \node[align=center, font=\tiny, color=black!75]           at (3.775, -0.34) {Balanceo\\en el aire};
+
+  % Etiquetas resumidas bajo el segundo ciclo (resaltando la repetición periódica)
+  \node[align=center, font=\tiny, color=black!65]           at (5.025, -0.34) {Impacto\\talón};
+  \node[align=center, font=\tiny, color=verdeLSE!90!black]  at (6.050, -0.34) {\textbf{Reset}\\ZUPT};
+  \node[align=center, font=\tiny, color=black!65]           at (7.100, -0.34) {Despegue\\talón};
+  \node[align=center, font=\tiny, color=black!65]           at (8.375, -0.34) {Balanceo\\en el aire};
+
+  % Ejes y umbral referencial
+  \draw[->, thick, black!75] (-0.12, 0) -- (9.65, 0) node[right] {$t$};
+  \draw[->, thick, black!75] (0, -0.10) -- (0, 2.75) node[above] {$\|\boldsymbol{\omega}\|$ IMU};
+  \draw[dashed, verdeLSE!75!black] (0, 0.30) -- (9.25, 0.30) node[right, font=\tiny, color=verdeLSE!85!black] {umbral};
+
+  % Llaves de período para ambos ciclos
+  \draw[decorate, decoration={brace, amplitude=4pt, mirror}, thick, azulFPGA!80]
+    (0.03, -0.76) -- (4.57, -0.76) node[midway, below=3pt, font=\scriptsize\bfseries, color=azulFPGA] {Ciclo 1: $T_{\text{paso}} = 1/f_{\text{human}}$};
+  \draw[decorate, decoration={brace, amplitude=4pt, mirror}, thick, black!55]
+    (4.63, -0.76) -- (9.17, -0.76) node[midway, below=3pt, font=\scriptsize, color=black!65] {Ciclo 2 (repetición periódica)};
+\end{tikzpicture}

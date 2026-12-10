@@ -1,0 +1,79 @@
+% =====================================================================
+% Bloque 1 — Los Cuaterniones
+% =====================================================================
+
+\begin{frame}{Representación de Orientación: Euler vs. Cuaterniones}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{Limitaciones de Ángulos de Euler ($\psi, \theta, \phi$)}
+        \small
+        \begin{itemize}
+          \item Rotaciones secuenciales dependientes del orden elegido.
+          \item \textbf{Singularidad (\textit{Gimbal Lock}):} al acercarse el cabeceo $\theta \to \pm\qty{90}{\degree}$, se pierde un grado de libertad.
+          \item Alto costo de funciones trigonométricas ($\sin, \cos, \operatorname{atan2}$) en cada iteración.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Ventajas de los Cuaterniones Unitarios}
+        \small
+        \begin{itemize}
+          \item Número complejo con 4D que representa una única rotación de ángulo $\theta$ alrededor de un eje unitario $\hat{\mathbf{r}}$.
+          \item \textbf{Sin singularidades} en todo el espacio 3D.
+          \item Compactos (4 escalares) y computacionalmente eficientes para microcontroladores.
+          \item Permiten interpolación suave y composición directa de orientaciones.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.35cm}
+  \centering
+  \begin{beamercolorbox}[sep=8pt,center,rounded=true]{block body}
+    \small
+    \textbf{Convención:} todo cuaternión que describe orientación es \textbf{unitario} ($\|\hat{\mathbf{q}}\| = 1$):
+    \quad
+    ${}^A_B\hat{\mathbf{q}} = \begin{bmatrix} q_1 & q_2 & q_3 & q_4 \end{bmatrix} = \begin{bmatrix} \cos\frac{\theta}{2} & -r_x\sin\frac{\theta}{2} & -r_y\sin\frac{\theta}{2} & -r_z\sin\frac{\theta}{2} \end{bmatrix}$
+  \end{beamercolorbox}
+\end{frame}
+
+\begin{frame}{Álgebra Esencial de Cuaterniones para una IMU}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      % \textbf{\color{azulFPGA}Operaciones fundamentales (Madgwick, 2010)}
+      \textbf{\color{azulFPGA}Operaciones fundamentales}
+      \small
+      \begin{itemize}
+        \item \textbf{Conjugado (invierte el marco de referencia):}
+          \[
+            {}^B_A\hat{\mathbf{q}} = {}^A_B\hat{\mathbf{q}}^* = \begin{bmatrix} q_1 & -q_2 & -q_3 & -q_4 \end{bmatrix}
+          \]
+        \item \textbf{Producto de Hamilton ($\otimes$, no conmutativo):}
+          compone orientaciones consecutivas:
+          \[
+            {}^A_C\hat{\mathbf{q}} = {}^B_C\hat{\mathbf{q}} \otimes {}^A_B\hat{\mathbf{q}}
+          \]
+        \item \textbf{Rotación de un vector 3D} ($\mathbf{v} = [0, v_x, v_y, v_z]$):
+          \[
+            {}^B\mathbf{v} = {}^A_B\hat{\mathbf{q}} \otimes {}^A\mathbf{v} \otimes {}^A_B\hat{\mathbf{q}}^*
+          \]
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{block}{¿Dónde los usamos en el proyecto?}
+        \footnotesize
+        \begin{enumerate}
+          \item \textbf{Integración del giroscopio:}
+            \[
+              {}^S_E\dot{\mathbf{q}}_{\omega,t} = \tfrac{1}{2}\,{}^S_E\hat{\mathbf{q}}_{t-1} \otimes {}^S\boldsymbol{\omega}_t
+            \]
+          \item \textbf{Filtro de Madgwick:}
+            calcula la orientación óptima directamente en espacio de cuaterniones.
+          \item \textbf{Aceleración en marco Tierra:}
+            rota $\mathbf{a}_S$ mediante $\mathbf{q}\otimes\mathbf{a}_S\otimes\mathbf{q}^*$ para restar el vector gravedad $\mathbf{g}$.
+        \end{enumerate}
+      \end{block}
+      % \vspace{0.08cm}
+      % {\scriptsize\color{gray} Si se requiere visualización intuitiva, los ángulos de Euler ($\psi,\theta,\phi$) o la matriz ${}^A_B\mathbf{R}$ se extraen al final desde $\hat{\mathbf{q}}$.}
+    \end{column}
+  \end{columns}
+\end{frame}

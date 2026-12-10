@@ -1,0 +1,80 @@
+% Diagrama en bloques del filtro de orientación de Madgwick (modo IMU)
+% Basado en la Figura 2 de Madgwick (2010), adaptado al español en TikZ
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >=Stealth,
+  blk/.style={
+    rectangle, rounded corners=2pt, draw=azulFPGA, fill=azulFPGA!6,
+    thick, align=center, inner sep=4pt, minimum height=0.72cm
+  },
+  delay/.style={
+    rectangle, rounded corners=2pt, draw=black!75, fill=grisClaro,
+    thick, minimum width=0.68cm, minimum height=0.52cm, align=center
+  },
+  gain/.style={
+    regular polygon, regular polygon sides=3, shape border rotate=180,
+    draw=naranjaTx, fill=naranjaTx!12, thick,
+    inner sep=1.2pt, minimum size=0.78cm
+  },
+  sum/.style={
+    circle, draw=black!80, fill=white, thick, minimum size=0.52cm, inner sep=0pt
+  },
+  arr/.style={->, thick, black!80}
+]
+  % Rama superior (Acelerómetro + Descenso de Gradiente)
+  \node[blk, minimum width=4.6cm] (jac) at (4.5, 2.35)
+    {$\mathbf{J}_g^T\!\left({}^S_E\hat{\mathbf{q}}_{\text{est},t-1}\right)\,\mathbf{f}_g\!\left({}^S_E\hat{\mathbf{q}}_{\text{est},t-1},\,{}^S\hat{\mathbf{a}}_t\right)$};
+  \node[left=0.65cm of jac, font=\scriptsize\bfseries, color=azulFPGA] (acc)
+    {Acelerómetro ${}^S\hat{\mathbf{a}}_t$};
+  \draw[arr] (acc) -- (jac);
+
+  \node[blk, minimum width=1.15cm, minimum height=0.78cm] (grad) at (4.5, 1.32)
+    {$\dfrac{\nabla\mathbf{f}}{\|\nabla\mathbf{f}\|}$};
+  \node[gain, font=\scriptsize\bfseries, text=naranjaTx!90!black] (beta) at (4.5, 0.42)
+    {$\beta$};
+
+  \draw[arr] (jac) -- (grad);
+  \draw[arr] (grad) -- (beta);
+
+  % Rama inferior (Giroscopio + Fusión + Integración + Normalización)
+  \node[sum] (sum) at (4.5, -0.55) {};
+  \node[font=\tiny\bfseries] at ($(sum.west)+(0.11,0)$) {$+$};
+  \node[font=\tiny\bfseries] at ($(sum.north)+(0,-0.10)$) {$-$};
+
+  \node[blk, minimum width=2.85cm] (gyroblk) at (2.15, -0.55)
+    {$\dfrac{1}{2}\,{}^S_E\hat{\mathbf{q}}_{\text{est},t-1}\otimes{}^S\boldsymbol{\omega}_t$};
+  \node[left=0.55cm of gyroblk, font=\scriptsize\bfseries, color=azulFPGA] (gyro)
+    {Giroscopio ${}^S\boldsymbol{\omega}_t$};
+
+  \node[blk, minimum width=0.95cm] (integ) at (6.05, -0.55)
+    {$\displaystyle\int dt$};
+  \node[blk, draw=verdeLSE, fill=verdeLSE!10, minimum width=1.05cm] (norm) at (7.55, -0.55)
+    {$\dfrac{\mathbf{q}}{\|\mathbf{q}\|}$};
+
+  \coordinate (tap) at (8.65, -0.55);
+  \node[right=0.65cm of tap, font=\scriptsize\bfseries, color=verdeLSE] (out)
+    {${}^S_E\hat{\mathbf{q}}_{\text{est},t}$};
+
+  % Conexiones horizontales principales
+  \draw[arr] (gyro) -- (gyroblk);
+  \draw[arr] (gyroblk) -- (sum);
+  \draw[arr] (beta) -- (sum);
+  \draw[arr] (sum) -- node[below=2pt, font=\tiny] {${}^S_E\dot{\mathbf{q}}_{\text{est},t}$} (integ);
+  \draw[arr] (integ) -- (norm);
+  \draw[arr] (norm) -- (out);
+  \fill[black!80] (tap) circle (1.5pt);
+
+  % Realimentación superior (z^-1 hacia J_g^T f_g)
+  \node[delay] (zup) at (8.65, 1.05) {$z^{-1}$};
+  \draw[arr] (tap) -- (zup);
+  \draw[arr] (zup) |- (jac.east);
+
+  % Realimentación inferior (z^-1 hacia integrador y bloque giroscopio)
+  \node[delay] (zdn) at (8.65, -1.55) {$z^{-1}$};
+  \draw[arr] (tap) -- (zdn);
+  \coordinate (fb) at (8.65, -2.18);
+  \draw[thick, black!80] (zdn) -- (fb) -| (gyroblk.south);
+  \draw[arr] (gyroblk.south |- fb) -- (gyroblk.south);
+  \draw[arr] (integ.south |- fb) -- (integ.south);
+  \fill[black!80] (integ.south |- fb) circle (1.5pt);
+\end{tikzpicture}

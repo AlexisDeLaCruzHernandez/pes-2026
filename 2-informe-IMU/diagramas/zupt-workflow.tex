@@ -1,0 +1,50 @@
+% Diagrama de flujo del detector ZUPT adaptativo (AWGF-ZVD)
+% Adaptado al español de la Figura 4 de Wang et al. (2024)
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >=Stealth,
+  sensor/.style={
+    rectangle, rounded corners=9pt, draw=azulFPGA, fill=azulFPGA!10,
+    thick, minimum width=2.05cm, minimum height=0.68cm, align=center
+  },
+  blk/.style={
+    rectangle, rounded corners=3pt, draw=#1, fill=#1!8,
+    thick, minimum width=2.75cm, minimum height=0.95cm, align=center, inner sep=4pt
+  },
+  oval/.style={
+    ellipse, draw=naranjaTx, fill=naranjaTx!12,
+    thick, minimum width=2.35cm, minimum height=0.72cm, align=center, inner sep=2pt
+  },
+  arr/.style={->, thick, black!80}
+]
+  % Sensores superiores
+  \node[sensor] (acc)  at (0.0, 0.0) {\textbf{Acelerómetro}};
+  \node[sensor] (gyro) at (2.45, 0.0) {\textbf{Giroscopio}};
+
+  % Rama izquierda (GLRT) y rama derecha (Frecuencia de marcha)
+  \node[blk=azulFPGA] (glrt) at (1.22, -1.75)
+    {\textbf{Test de Verosimilitud}\\Generalizada \textbf{(GLRT)}};
+  \node[blk=naranjaTx] (freq) at (4.85, -1.75)
+    {\textbf{Análisis Espectral}\\de Frecuencia de Marcha\\{\tiny (Ventana Adaptativa)}};
+
+  % Umbral adaptativo y detección ZUPT
+  \node[blk=verdeLSE] (zvd) at (1.22, -3.45)
+    {\textbf{Detección de}\\Velocidad Cero \textbf{(ZUPT)}};
+  \node[oval] (thr) at (4.85, -3.45)
+    {\textbf{Umbrales} $\gamma(f)$};
+
+  % Sistema de navegación final
+  \node[blk=verdeLSE, fill=verdeLSE!15] (nav) at (1.22, -5.05)
+    {\textbf{Sistema de Navegación}\\Peatonal 3D};
+
+  % Conexiones
+  \coordinate (join) at (1.22, -0.78);
+  \draw[thick, black!80] (acc.south) |- (join) -| (gyro.south);
+  \draw[arr] (join) -- (glrt.north);
+
+  \draw[arr] (gyro.east) -| (freq.north);
+  \draw[arr] (freq.south) -- (thr.north);
+  \draw[arr] (thr.west) -- (zvd.east);
+  \draw[arr] (glrt.south) -- (zvd.north);
+  \draw[arr] (zvd.south) -- (nav.north);
+\end{tikzpicture}

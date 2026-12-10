@@ -1,0 +1,127 @@
+\documentclass{UTNPPT}
+
+% ---------- Paquetes y librerías adicionales ----------
+\usepackage{siunitx}
+\sisetup{
+  output-decimal-marker={,},
+  per-mode=symbol
+}
+\usetikzlibrary{decorations.pathreplacing}
+
+% Armonización de bloques alerted/example con la paleta UTNPPT
+\setbeamercolor{block title example}{bg=verdeLSE,fg=white}
+\setbeamercolor{block body example}{bg=verdeLSE!7,fg=black}
+\setbeamercolor{block title alerted}{bg=naranjaTx,fg=white}
+\setbeamercolor{block body alerted}{bg=naranjaTx!8,fg=black}
+
+% ---------- Metadatos ----------
+\title[Seguimiento de trayectoria 3D]{Trabajo Práctico Final PES}
+\subtitle{Seguimiento de trayectoria 3D - Filtro de Madgwick y Algoritmo ZUPT Adaptativo}
+\author[De La Cruz, Gomez]{Alexis De La Cruz Hernandez \quad|\quad Pablo Gomez\\[0.15cm]\small UTN Facultad Regional Avellaneda --- Ingeniería Electrónica}
+\institute[UTN FRA - PES]{Procesamiento Embebido de Señales \quad|\quad Ing. Martín Enríquez -- Ing. Axel Gómez}
+\date{PES - 2026}
+
+% Logo en esquina superior derecha del encabezado (altura 0pt para no desplazar contenido)
+\logo{}
+\addtobeamertemplate{frametitle}{}{%
+  \nointerlineskip\vbox to 0pt{%
+    \begin{tikzpicture}[remember picture, overlay]
+      \node[anchor=east, fill=white, rounded corners=2pt, inner sep=2pt]
+        at ([xshift=-0.22cm, yshift=-0.46cm]current page.north east)
+        {\includegraphics[height=0.52cm]{logo-universidad3.png}};
+    \end{tikzpicture}%
+    \vss
+  }%
+}
+
+\begin{document}
+
+% =====================================================================
+% Portada
+% =====================================================================
+\titleframe
+
+% =====================================================================
+% Agenda
+% =====================================================================
+\begin{frame}{Agenda}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \textbf{\color{azulFPGA}Etapa I --- Orientación 3D}
+      \vspace{0.1cm}
+      \begin{itemize}
+        \item Problemática 3D y arquitectura del sistema
+        \item Representación con cuaterniones
+        \item Fusión de sensores y desventajas de Kalman (EKF)
+        \item Elección del filtro de Madgwick e implementación embebida
+        \item Error acumulado en posición
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \textbf{\color{azulFPGA}Etapa II --- Navegación 3D con ZUPT}
+      \vspace{0.1cm}
+      \begin{itemize}
+        \item Introducción al algoritmo ZUPT
+        \item ZUPT adaptativo en detalle (STFT + GLRT)
+        \item Calibración de umbral en tres regímenes de marcha
+        \item Verificación comparativa (No Causal vs. Causal)
+        \item Conclusiones y mejoras futuras
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+% Etapa I: Orientación 3D, Madgwick y Problema de Deriva
+% =====================================================================
+\section{Orientación 3D y Madgwick}
+\sectionframe{Etapa I --- Orientación 3D y Error Acumulado}{Cuaterniones, fusión de sensores, filtro de Madgwick y deriva en posición}
+
+\input{slides/00-problematica.tex}
+\input{slides/01-cuaterniones.tex}
+\input{slides/02-filtros.tex}
+\input{slides/03-madgwick.tex}
+\input{slides/04-error-acumulado.tex}
+
+% =====================================================================
+% Etapa II: Algoritmo ZUPT Adaptativo
+% =====================================================================
+\section{Algoritmo ZUPT Adaptativo}
+\sectionframe{Etapa II --- Algoritmo ZUPT Adaptativo}{Biomecánica de la marcha, STFT en ventana móvil, GLRT y enfoque causal}
+
+\input{slides/05-intro-zupt.tex}
+\input{slides/06-zupt-detalle.tex}
+
+% =====================================================================
+% Etapa II: Calibración, Verificación y Conclusiones
+% =====================================================================
+\section{Calibración y Verificación}
+\sectionframe{Calibración, Verificación y Cierre}{Curva adaptativa, comparativa No Causal vs. Causal y demo en vivo}
+
+\input{slides/07-calibracion.tex}
+\input{slides/08-verificacion.tex}
+\input{slides/09-conclusiones.tex}
+
+% =====================================================================
+% Cierre
+% =====================================================================
+\section{Cierre}
+\closingframe{¡Muchas gracias!}{Demostración en vivo y espacio para preguntas}{%
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \textbf{\large Alexis De La Cruz Hernandez}\\[0.06cm]
+      {\small \textcolor{azulFPGA}{\faEnvelope}\; alexisdelacruzhernandez@gmail.com}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \textbf{\large Pablo Gomez}\\[0.06cm]
+      {\small \textcolor{azulFPGA}{\faEnvelope}\; pablosgomez50@gmail.com}
+    \end{column}
+  \end{columns}
+  \vspace{0.22cm}
+  {\small\color{gray} UTN Facultad Regional Avellaneda --- Ingeniería Electrónica}\\[0.18cm]
+  \textcolor{azulFPGA}{\faGithub}\; github.com/AlexisDeLaCruzHernandez/pes-2026
+}
+
+\end{document}

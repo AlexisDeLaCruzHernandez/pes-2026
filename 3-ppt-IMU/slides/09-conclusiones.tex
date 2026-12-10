@@ -1,0 +1,41 @@
+% =====================================================================
+% Bloque 9 — Conclusiones, Mejoras Futuras y Paso a Demo en Vivo
+% =====================================================================
+
+\begin{frame}{Conclusiones y Posibles Mejoras}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Conclusiones Principales}
+        \footnotesize
+        \begin{itemize}
+          \item Se implementó un sistema de seguimiento 3D con \textbf{MPU6050 + ESP32 + Python} en Zephyr RTOS garantizando una mayor compatibilidad.
+          \item El \textbf{filtro de Madgwick} resolvió la orientación 3D embebida con mínimo costo computacional y sin \textit{gimbal lock}.
+          \item El algoritmo \textbf{ZUPT adaptativo causal} (STFT en ventana móvil + GLRT + curva calibrada) redujo la deriva de posición en \textbf{$>\qty{99}{\percent}$} (\qty{0.29}{\meter} en XY y \qty{-0.10}{\meter} en Z).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{exampleblock}{Posibles Mejoras Futuras}
+        \footnotesize
+        \begin{itemize}
+          \item Incorporar \textbf{magnetómetro (MARG)} o reducción heurística de deriva (\textit{HDR}) para acotar el desvío en rumbo (\textit{yaw}).
+          \item Portar el detector \textbf{ZUPT causal} íntegramente al microcontrolador para autonomía sin PC.
+          % \item Integrar un \textbf{EKF de estados de error} activo solo en ZVI para corregir sesgos residuales de la IMU.
+          \item Incorporar baterías y transmisión de datos de forma inalámbrica (Bluetooth).
+        \end{itemize}
+      \end{exampleblock}
+      % \vspace{0.1cm}
+      % \begin{beamercolorbox}[sep=5pt,center,rounded=true]{title}
+      %   \footnotesize\bfseries\faPlay\;\; A continuación: Demostración en Vivo
+      % \end{beamercolorbox}
+    \end{column}
+  \end{columns}
+  \vspace{0.12cm}
+  {\tiny\color{gray}
+    \textbf{Referencias (APA):} \\
+    \begin{enumerate}
+      \item Madgwick, S. O. H. (2010). \textit{An efficient orientation filter for inertial and inertial/magnetic sensor arrays}. University of Bristol.
+      \item Wang, X., Li, J., Xu, G., \& Wang, X. (2024). A Novel Zero-Velocity Interval Detection Algorithm for a Pedestrian Navigation System with Foot-Mounted Inertial Sensors. \textit{Sensors}, 24(3), 838.
+    \end{enumerate}
+  }
+\end{frame}

@@ -1,0 +1,176 @@
+% =====================================================================
+% Sección 3 — Etapa 1: Adquisición y Orientación Embebida
+% =====================================================================
+\section{Etapa 1: Adquisición y Orientación embebida}
+\label{sec:etapa1}
+
+La Etapa 1 implementa la captura determinística de señales inerciales, el acondicionamiento digital en hardware, la calibración en reposo y la ejecución embebida del filtro de Madgwick, enviando los cuaterniones a una computadora personal para su validación visual y el análisis de deriva.
+
+\subsection{Hardware y esquemático eléctrico de interconexión}
+\label{subsec:hardware_esquematico}
+
+El subsistema embebido integra dos módulos principales:
+\begin{itemize}
+    \item \textbf{IMU MPU6050:} sensor MEMS de 6~DOF (acelerómetro y giroscopio triaxiales con conversores ADC internos de \qty{16}{\bit} por canal)~\cite{invensense2013}. Para evitar saturaciones ante los impactos mecánicos del talón contra el suelo ---donde se registran picos bruscos de aceleración y velocidad angular--- se configura en sus escalas máximas de $\pm\qty{16}{g}$ y $\pm\qty{2000}{\degree\per\second}$.
+    \item \textbf{Microcontrolador ESP32-S3 DevKitC:} si bien en el anteproyecto inicial se contempló el empleo de un ESP32-C3, durante la implementación se adoptó el ESP32-S3 debido a la disponibilidad de unidad de punto flotante (FPU) por hardware y mayor margen de cómputo para la transmisión a alta tasa. Como se detalla en la Sección~\ref{subsec:zephyr_portabilidad}, el desarrollo sobre Zephyr RTOS permite migrar entre ambas placas sin alterar una sola línea del código de aplicación.
+\end{itemize}
+
+La Figura~\ref{fig:esquematico_conexion} presenta el esquemático eléctrico de interconexión entre la IMU, la placa de desarrollo y la PC host, y la Tabla~\ref{tab:pines_registros} sintetiza la asignación de pines y registros críticos de configuración. El bus I\textsuperscript{2}C1 opera en modo rápido (\qty{400}{\kilo\hertz}) sobre los pines \texttt{GPIO4} (SDA) y \texttt{GPIO5} (SCL), con dirección I\textsuperscript{2}C del sensor en \texttt{0x68}, mientras que la línea \texttt{INT} del MPU6050 se conecta a \texttt{GPIO6} para disparar la lectura por interrupción \texttt{DATA\_READY}.
+
+\input{diagramas/esquematico-conexion.tex}
+
+\begin{table}[H]
+    \centering
+    \caption{Asignación de pines y parámetros de configuración del MPU6050 y periféricos.}
+    \label{tab:pines_registros}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[1.1,l,m] X[1.1,l,m] X[1.7,l,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Parámetro / Señal & Valor / Pin & Descripción técnica \\
+        Bus I\textsuperscript{2}C1 (SDA / SCL) & \texttt{GPIO4} / \texttt{GPIO5} & Modo Fast (\qty{400}{\kilo\hertz}), pull-ups integrados en GY-521 \\
+        Dirección I\textsuperscript{2}C & \texttt{0x68} & Nodo \texttt{mpu6050@68} en \textit{DeviceTree} \\
+        Interrupción \texttt{DATA\_READY} & \texttt{GPIO6} (activo alto) & Disparo determinístico a $f_s = \qty{500}{\hertz}$ \\
+        Rango acelerómetro / giroscopio & $\pm\qty{16}{g}$ / $\pm\qty{2000}{\degree\per\second}$ & Evita saturación en impactos de talón \\
+        Registro \texttt{CONFIG (0x1A)} & \texttt{DLPF\_CFG = 0x02} & Filtro pasa bajos interno: \qty{94}{\hertz} (acel.) / \qty{98}{\hertz} (giro.) \\
+        Registro \texttt{SMPLRT\_DIV (0x19)} & \texttt{1} & $f_s = \qty{1000}{\hertz} / (1 + 1) = \qty{500}{\hertz}$ ($T_s = \qty{2}{\milli\second}$) \\
+        Enlace UART0 (USB-Serie) & \qty{460800}{bps} & Consola Zephyr / envío de tramas hacia PC \\
+    \end{tblr}
+\end{table}
+
+\subsection{Arquitectura sobre Zephyr RTOS y portabilidad por DeviceTree}
+\label{subsec:zephyr_portabilidad}
+
+Una decisión de ingeniería clave del proyecto consistió en desarrollar el firmware sobre \textbf{Zephyr RTOS}~\cite{zephyr2025} en lugar de emplear librerías propietarias atadas a un único fabricante. Como se ilustra en la Figura~\ref{fig:zephyr_capas}, Zephyr separa estrictamente la descripción física del hardware (\textit{DeviceTree} en archivos \texttt{.overlay}) de la lógica algorítmica (\texttt{src/main.c} y \texttt{src/madgwick.c}) mediante su subsistema unificado de sensores (\texttt{CONFIG\_SENSOR=y}).
+
+\begin{figure}[H]
+    \centering
+    \resizebox{0.42\textwidth}{!}{\input{diagramas/zephyr-capas.tex}}
+    \caption{Arquitectura por capas en Zephyr RTOS que garantiza la portabilidad entre microcontroladores (ESP32-C3, ESP32-S3, STM32 o nRF) modificando únicamente el \texttt{.overlay}.}
+    \label{fig:zephyr_capas}
+\end{figure}
+
+El Listado~\ref{lst:overlay} muestra el archivo de superposición \textit{DeviceTree} utilizado para el ESP32-S3. En él se declaran el alias del sensor, el bus I\textsuperscript{2}C rápido, el pin de interrupción, las escalas de fondo de escala, el divisor de muestreo y la velocidad de la UART. En paralelo, el archivo \texttt{prj.conf} habilita la FPU con compartición entre hilos (\texttt{CONFIG\_FPU=y}, \texttt{CONFIG\_FPU\_SHARING=y}) y soporte de punto flotante en \texttt{printk}. Gracias a este diseño, migrar del ESP32-C3 inicial al ESP32-S3 (o a cualquier otra arquitectura soportada por Zephyr) exige únicamente sustituir el archivo \texttt{.overlay}, sin modificar el código C del filtro.
+
+\begin{longlisting}
+\caption{Archivo \textit{DeviceTree} que declara hardware, rangos del MPU6050 y velocidad UART.}
+\label{lst:overlay}
+\begin{minted}{dts}
+/ {
+    aliases { sensor-mpu6050 = &mpu6050; };
+};
+
+&i2c1 { // I2C1_SDA en GPIO4 e I2C1_SCL en GPIO5
+    status = "okay";
+    clock-frequency = <I2C_BITRATE_FAST>;
+
+    mpu6050: mpu6050@68 {
+        compatible = "invensense,mpu6050";
+        reg = <0x68>;
+        int-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+        accel-fs = <16>;
+        gyro-fs = <2000>;
+        smplrt-div = <1>;
+        status = "okay";
+    };
+};
+
+&uart0 { current-speed = <460800>; };
+\end{minted}
+\end{longlisting}
+
+\subsection{Acondicionamiento digital, calibración estática y protocolo UART}
+\label{subsec:calibracion_uart}
+
+Al iniciar el sistema (\texttt{main.c}), el firmware ejecuta una secuencia estricta de verificación y calibración antes de habilitar las interrupciones de muestreo:
+
+\begin{enumerate}
+    \item \textbf{Configuración y verificación del DLPF (\texttt{configure\_mpu6050\_dlpf}):} escribe \texttt{0x02} en el registro \texttt{0x1A} para activar el filtro pasa bajos interno del MPU6050 (ancho de banda de \qty{94}{\hertz} en acelerómetro y \qty{98}{\hertz} en giroscopio, muy por debajo de la frecuencia de Nyquist de \qty{250}{\hertz} correspondiente a $f_s = \qty{500}{\hertz}$). Luego lee de vuelta los registros \texttt{CONFIG} y \texttt{SMPLRT\_DIV} para garantizar que la tasa efectiva sea exactamente \qty{500}{\hertz}.
+    \item \textbf{Calibración en reposo (\texttt{calibrate\_mpu6050}):} adquiere $1000$ muestras consecutivas durante \qty{2}{\second} con el sensor inmóvil. El procedimiento valida automáticamente tres criterios de calidad: al menos el \qty{90}{\percent} de lecturas I\textsuperscript{2}C exitosas, desvío estándar en cada eje del giroscopio inferior a \qty{0.05}{\radian\per\second} (descartando el intento si el usuario movió el pie) y magnitud media gravitacional dentro del intervalo $[\qty{9.0}{},\; \qty{11.0}{}]\unit{\meter\per\second\squared}$. Si algún criterio falla, realiza hasta tres reintentos. Al completarse, almacena el vector de sesgos del giroscopio \texttt{offset\_gyro[3]}, la aceleración media en reposo \texttt{accel\_ref[3]} y la gravedad local \texttt{g\_ref}.
+    \item \textbf{Inicialización angular (\texttt{madgwick\_init\_from\_accel}):} calcula los ángulos iniciales de \textit{roll} y \textit{pitch} a partir de \texttt{accel\_ref} y construye el cuaternión inicial $\hat{\mathbf{q}}_0$ con \textit{yaw} nulo, evitando transitorios prolongados al comienzo de la marcha.
+    \item \textbf{Muestreo por disparo y supresión de \textit{jitter}:} cada flanco de la interrupción \texttt{SENSOR\_TRIG\_DATA\_READY} invoca \texttt{process\_mpu6050()}, que mide los ciclos transcurridos mediante \texttt{k\_cycle\_get\_32()} y cuantiza el intervalo $\Delta t$ al múltiplo entero más cercano del período nominal de \qty{2}{\milli\second} (hasta un tope de \texttt{MAX\_GAP\_SAMPLES = 50}), eliminando el \textit{jitter} de latencia del RTOS sin perder sincronismo ante eventuales muestras omitidas.
+\end{enumerate}
+
+Mediante la directiva de compilación \texttt{\#define STREAM}, el firmware soporta dos modos de transmisión sobre UART0 a \qty{460800}{bps}:
+\begin{itemize}
+    \item \textbf{Modo orientación (\texttt{STREAM = 0}, Etapa 1):} decima la salida por un factor \texttt{DECIMATION = 5} (\qty{100}{\hertz} efectivos) e imprime por consola el cuaternión en texto plano (\texttt{Q: q0, q1, q2, q3}) para su consumo directo por \texttt{visualizer.py}.
+    \item \textbf{Modo grabación / tiempo real (\texttt{STREAM = 1}, Etapa 2):} desacopla la lectura I\textsuperscript{2}C de la transmisión serie mediante una cola de mensajes \texttt{K\_MSGQ} de $64$ elementos y un hilo dedicado (\texttt{serial\_tx\_thread}, prioridad~7). Cada muestra se empaqueta en una trama binaria compacta de \qty{51}{\byte} (Tabla~\ref{tab:trama_binaria}), lo que a \qty{500}{\hertz} representa \qty{25500}{\byte\per\second} ($\approx \qty{255}{\kilo\text{bit}\per\second}$ con bit de inicio y parada), operando con amplio margen dentro del enlace de \qty{460800}{bps}.
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Estructura de la trama binaria transmitida en modo \texttt{STREAM = 1} (51 bytes totales).}
+    \label{tab:trama_binaria}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[1.1,l,m] X[0.8,c,m] X[0.6,c,m] X[2.0,l,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Campo & Tipo & Tamaño & Descripción \\
+        Cabecera sincronismo & \texttt{uint8\_t[2]} & \qty{2}{Bytes} & Bytes fijos \texttt{0xAA 0x55} para encuadre \\
+        \texttt{seq} & \texttt{uint32\_t} & \qty{4}{Bytes} & Número secuencial de muestra (detección de pérdidas) \\
+        \texttt{timestamp\_us} & \texttt{uint32\_t} & \qty{4}{Bytes} & Marca temporal acumulada desde el inicio [\unit{\micro\second}] \\
+        \texttt{ax, ay, az} & \texttt{float[3]} & \qty{12}{Bytes} & Aceleración en marco sensor [\unit{\meter\per\second\squared}] \\
+        \texttt{gx, gy, gz} & \texttt{float[3]} & \qty{12}{Bytes} & Velocidad angular sin \textit{offset} [\unit{\radian\per\second}] \\
+        \texttt{q0, q1, q2, q3} & \texttt{float[4]} & \qty{16}{Bytes} & Cuaternión unitario de Madgwick \\
+        \texttt{checksum} & \texttt{uint8\_t} & \qty{1}{Bytes} & XOR byte a byte sobre los \qty{48}{Bytes} de carga útil \\
+    \end{tblr}
+\end{table}
+
+\subsection{Implementación del Filtro de Madgwick en C}
+\label{subsec:madgwick_c}
+
+El algoritmo del filtro se encapsuló en un módulo independiente (\texttt{madgwick.h} y \texttt{src/madgwick.c}), utilizando el codigo provisto en el informe Madgwick 2010\cite{madgwick2010} a partir de la pagina 29, el tipo de dato utilizado fueron flotantes de precisión simple (\texttt{float} de \qty{32}{\bit}) para aprovechar la FPU del ESP32-S3. En \texttt{main.c} se adoptó el valor nominal \texttt{MADGWICK\_BETA = 0.03f}, seleccionado tras las pruebas de sensibilidad detalladas en la Sección~\ref{subsec:analisis_beta}.
+
+\subsection{Visualizador 3D de orientación (\texttt{visualizer.py})}
+\label{subsec:visualizer_etapa1}
+
+Para validar el funcionamiento de la Etapa 1 en vivo se desarrolló la aplicación \texttt{visualizer.py} en Python utilizando \texttt{pyserial} y \texttt{VPython}. El script abre el puerto serie a \qty{460800}{bps}, extrae mediante expresiones regulares los cuaterniones recibidos en formato \texttt{Q: q0, q1, q2, q3} y actualiza en un lienzo interactivo un modelo tridimensional realista del módulo MPU6050 (cargado desde archivos \texttt{MPU6050.obj} y \texttt{MPU6050.mtl}). Simultáneamente, convierte el cuaternión a ángulos de Euler (\textit{roll}, \textit{pitch} y \textit{yaw}) mostrados en pantalla para inspeccionar la respuesta dinámica y la deriva angular en reposo.
+
+\subsection{Sensibilidad al parámetro \texorpdfstring{$\beta$}{beta} y análisis de deriva acumulada}
+\label{subsec:analisis_beta}
+
+Con el visualizador se realizaron dos series de ensayos experimentales comparando una ganancia $\beta$ alta (mayor peso relativo del acelerómetro) frente a una ganancia $\beta$ baja (prioridad a la integración del giroscopio):
+
+\begin{enumerate}
+    \item \textbf{Respuesta dinámica en rotación y movimiento:} como se observa en la Figura~\ref{fig:poster_rotacion}, un valor de $\beta$ elevado introduce oscilaciones notorias durante los desplazamientos, ya que el algoritmo interpreta las aceleraciones lineales propias del movimiento como cambios en la dirección de la gravedad. Por el contrario, un valor de $\beta$ reducido (como el valor de compromiso $\beta = 0{,}03$ adoptado finalmente) filtra las aceleraciones transitorias y entrega un seguimiento suave y estable.
+    \item \textbf{Deriva angular en reposo (\textit{timelapse}):} dejando la IMU inmóvil sobre una superficie plana durante un intervalo prolongado (Figura~\ref{fig:poster_timelapse}), se registraron los ángulos iniciales y finales resumidos en la Tabla~\ref{tab:deriva_beta}. Mientras que \textit{roll} y \textit{pitch} permanecen firmemente acotados por la referencia gravitacional (especialmente con $\beta$ alto, variando solo $+\qty{0.1}{\degree}$), el ángulo de rumbo (\textit{yaw}) exhibe un corrimiento sostenido de $-\qty{8.7}{\degree}$ ($\beta$ alto) y $-\qty{7.3}{\degree}$ ($\beta$ bajo). Esto obedece a una limitación física fundamental de toda IMU de 6~DOF: el vector gravedad es paralelo al eje $Z$ y no provee información observable sobre rotaciones alrededor de dicho eje.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{poster_rotacion.png}
+    \caption{Comparativa experimental en movimiento sobre \texttt{visualizer.py}: respuesta oscilatoria con $\beta$ alto (izquierda) frente a seguimiento suave con $\beta$ bajo (derecha).}
+    \label{fig:poster_rotacion}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{poster_timelapse.png}
+    \caption{Ensayo en reposo (\textit{timelapse}) comparando la evolución de \textit{roll}, \textit{pitch} y \textit{yaw} para $\beta$ alto (izquierda) y $\beta$ bajo (derecha).}
+    \label{fig:poster_timelapse}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{Corrimiento angular medido en reposo (inicio $\to$ fin del ensayo \textit{timelapse}) según la ganancia $\beta$ del filtro de Madgwick.}
+    \label{tab:deriva_beta}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[0.7,l,m] X[1.1,c,m] X[1.1,c,m] X[1.2,c,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Configuración & $\Delta$ Roll (Inicio $\to$ Fin) & $\Delta$ Pitch (Inicio $\to$ Fin) & $\Delta$ Yaw (Inicio $\to$ Fin) \\
+        $\beta$ alto & $+\qty{0.1}{\degree}$ (\qty{0.5}{\degree} $\to$ \qty{0.6}{\degree}) & $+\qty{0.1}{\degree}$ (\qty{2.6}{\degree} $\to$ \qty{2.7}{\degree}) & $-\qty{8.7}{\degree}$ (\qty{-0.8}{\degree} $\to$ \qty{-9.5}{\degree}) \\
+        $\beta$ bajo & $-\qty{0.2}{\degree}$ (\qty{0.4}{\degree} $\to$ \qty{0.2}{\degree}) & $-\qty{0.9}{\degree}$ (\qty{2.3}{\degree} $\to$ \qty{1.4}{\degree}) & $-\qty{7.3}{\degree}$ (\qty{-7.1}{\degree} $\to$ \qty{-14.4}{\degree}) \\
+    \end{tblr}
+\end{table}
+
+Estos ensayos demuestran que el ajuste aislado de $\beta$ resuelve con éxito la estimación de orientación de la Etapa 1, pero \textbf{no basta por sí solo para integrar posición 3D}, pues cualquier residuo de inclinación o de sesgo acelerométrico se acumula irremediablemente. En consecuencia, resulta indispensable incorporar en la Etapa 2 el algoritmo ZUPT adaptativo.

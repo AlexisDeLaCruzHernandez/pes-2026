@@ -1,0 +1,115 @@
+% =====================================================================
+% Bloque 8 — Ejemplos de Verificación: No Causal vs. Causal + Resumen Causal
+% =====================================================================
+
+\begin{frame}{Verificación (1/4): FFT Deslizante y Umbral Adaptativo}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{\footnotesize\color{azulFPGA}No Causal (Offline) --- 39 pisadas}\\[0.1cm]
+      \includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{"verificacion-no-causal/Verificación_ZUPT_FFT_Umbral ".png}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{\footnotesize\color{verdeLSE}Causal (Tiempo Real) --- 41 pisadas}\\[0.1cm]
+      \includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{verificacion-causal/ZUPT_Causal_FFT_Umbral.png}
+    \end{column}
+  \end{columns}
+  \vspace{0.2cm}
+  \begin{beamercolorbox}[sep=6pt,center,rounded=true]{block body}
+    \footnotesize
+    Ensayo \texttt{caminata\_rectangular.csv}: ambos enfoques siguen el aumento de cadencia ($\sim\qty{0.8}{\hertz} \to \qty{1.0}{\hertz}$ entre $t=\qty{32}{\second}$ y $\qty{40}{\second}$) elevando $\log_{10}(\gamma(f))$; el enfoque \textbf{causal} captura 41 apoyos completos sin depender de muestras futuras.
+  \end{beamercolorbox}
+\end{frame}
+
+\begin{frame}{Verificación (2/4): Impacto de ZUPT --- Sin vs. Con ZUPT}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{\footnotesize\color{azulFPGA}No Causal: \qty{48.3}{\meter} $\to$ \qty{0.31}{\meter} (-99,4\%)}\\[0.1cm]
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{verificacion-no-causal/Verificación_ZUPT_Recorrido.png}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{\footnotesize\color{verdeLSE}Causal: \qty{60.7}{\meter} $\to$ \qty{0.29}{\meter} (-99,5\%)}\\[0.1cm]
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{verificacion-causal/ZUPT_Causal_Recorrido.png}
+    \end{column}
+  \end{columns}
+  \vspace{0.2cm}
+  \begin{beamercolorbox}[sep=6pt,center,rounded=true]{block body}
+    \footnotesize
+    Sin ZUPT (línea roja punteada) la doble integración diverge decenas de metros; con ZUPT adaptativo (curva azul) el recorrido cerrado retorna a menos de \textbf{\qty{0.30}{\meter}} del origen.
+  \end{beamercolorbox}
+\end{frame}
+
+\begin{frame}{Verificación (3/4): Pisadas y Longitud de Paso (Plano X-Y)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{\footnotesize\color{azulFPGA}No Causal --- Error cierre XY: \qty{0.31}{\meter}}\\[0.1cm]
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{verificacion-no-causal/Verificación_ZUPT_Pasos.png}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{\footnotesize\color{verdeLSE}Causal --- Error cierre XY: \qty{0.29}{\meter}}\\[0.1cm]
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{verificacion-causal/ZUPT_Causal_Pasos.png}
+    \end{column}
+  \end{columns}
+  \vspace{0.2cm}
+  \begin{beamercolorbox}[sep=6pt,center,rounded=true]{block body}
+    \footnotesize
+    Reconstrucción fiel del perímetro rectangular con longitudes de zancada coherentes ($\sim\qty{0.8}{\meter}$--$\qty{1.3}{\meter}$). La versión \textbf{causal} mejora levemente el cierre en plano horizontal y la definición de los giros.
+  \end{beamercolorbox}
+\end{frame}
+
+\begin{frame}{Verificación (4/4): Estabilidad Vertical ($\Delta Z$)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{\footnotesize\color{azulFPGA}No Causal --- Deriva vertical $\Delta Z = \qty{-0.31}{\meter}$}\\[0.1cm]
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{verificacion-no-causal/Verificación_ZUPT_Altura.png}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{\footnotesize\color{verdeLSE}Causal --- Deriva vertical $\Delta Z = \qty{-0.10}{\meter}$}\\[0.1cm]
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{verificacion-causal/ZUPT_Causal_Altura.png}
+    \end{column}
+  \end{columns}
+  \vspace{0.2cm}
+  \begin{beamercolorbox}[sep=6pt,center,rounded=true]{block body}
+    \footnotesize
+    En un recorrido sobre piso plano, el enfoque \textbf{causal} reduce a un tercio el error acumulado en altura ($\qty{-0.10}{\meter}$ frente a $\qty{-0.31}{\meter}$), manteniendo el perfil vertical prácticamente horizontal.
+  \end{beamercolorbox}
+\end{frame}
+
+\begin{frame}{Síntesis Consolidada: Enfoque ZUPT Causal}
+  \begin{columns}[c]
+    \begin{column}{0.52\textwidth}
+      \centering
+      \textbf{\footnotesize\color{verdeLSE}Trayectoria 3D Reconstruida (ZUPT Causal)}\\[0.08cm]
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{verificacion-causal/ZUPT_Causal_3D.png}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{\footnotesize\color{azulFPGA}Resumen cuantitativo (\texttt{caminata\_rectangular.csv})}
+      \vspace{0.1cm}
+      \renewcommand{\arraystretch}{1.18}
+      \scriptsize
+      \begin{tabular}{@{}lccc@{}}
+        \toprule
+        \textbf{Métrica} & \textbf{Sin ZUPT} & \textbf{No Causal} & \textbf{\color{verdeLSE}Causal} \\
+        \midrule
+        Pisadas & --- & 39 & \textbf{\color{verdeLSE}41} \\
+        Error XY & \qty{48.3}{} / \qty{60.7}{\meter} & \qty{0.31}{\meter} & \textbf{\color{verdeLSE}\qty{0.29}{\meter}} \\
+        Deriva $\Delta Z$ & Divergente & \qty{-0.31}{\meter} & \textbf{\color{verdeLSE}\qty{-0.10}{\meter}} \\
+        Tiempo real & Sí (inusable) & No & \textbf{\color{verdeLSE}Sí} \\
+        \bottomrule
+      \end{tabular}
+      \vspace{0.12cm}
+      \centering
+      \includegraphics[width=0.92\linewidth,height=0.28\textheight,keepaspectratio]{verificacion-causal/ZUPT_Causal_Pasos.png}\\[0.1cm]
+      \begin{beamercolorbox}[sep=4pt,center,rounded=true]{block body example}
+        \scriptsize\color{verdeLSE!85!black}\faCheckCircle\;\textbf{Solución elegida:} mayor precisión en XY y Z, y apta para tiempo real.
+      \end{beamercolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}

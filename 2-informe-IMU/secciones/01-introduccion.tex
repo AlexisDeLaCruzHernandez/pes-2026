@@ -1,0 +1,72 @@
+% =====================================================================
+% Sección 1 — Introducción
+% =====================================================================
+\section{Introducción}
+\label{sec:introduccion}
+
+\subsection{Contexto y problemática}
+
+En aplicaciones de navegación peatonal (\textit{Pedestrian Navigation Systems}, PNS), rehabilitación motriz, análisis biomecánico de la marcha, realidad virtual y localización de personal en entornos confinados el seguimiento de la posición y orientación de una persona en un espacio tridimensional constituye un problema central.
+
+En las aplicaciones de navegación se cuenta con sistemas diseñados para exteriores, como los sistemas globales de navegación por satélite (GNSS/GPS), que cuentan con una precisión en el orden de los metros, ideal para localización y seguimiento en grandes áreas, pero en interiores y subsuelos la señal sufre atenuación severa o pérdida total de cobertura.
+
+Por otra parte, existen las alternativas orientadas a interiores basadas en la triangulación por banda ultraancha (UWB), el despliegue de balizas (\textit{beacons/balizas}) Wi-Fi/BLE o los sistemas de captura óptica mediante cámaras, que requieren de una instalación previa y calibración espacial fija del entorno, además de implicar un costo elevado.
+
+
+Frente a estas restricciones, la navegación inercial autónoma mediante una Unidad de Medición Inercial (\textit{Inertial Measurement Unit}, IMU) de tecnología MEMS de bajo costo montada directamente sobre el calzado del usuario ofrece una solución compacta, independiente de infraestructura externa y escalable. Sin embargo, reconstruir la trayectoria tridimensional a partir de mediciones inerciales puras presenta un desafío físico y de procesamiento de señales crítico: se requiere estimar en cada instante la orientación espacial del sensor para proyectar la aceleración medida al marco de referencia terrestre, sustraer el vector gravedad y ejecutar una doble integración numérica hacia velocidad y posición.
+
+Debido al ruido y corrimientos de cero (\textit{bias}) propios del acelerómetro y giroscopio triaxial, y a mínimos errores residuales en la estimación angular, la integración acumula errores de forma cuadrática y cúbica con el tiempo, volviendo inutilizable la trayectoria estimada al cabo de pocos segundos.
+
+El presente trabajo práctico final de la asignatura \textit{Procesamiento Embebido de Señales} (UTN Facultad Regional Avellaneda) aborda íntegramente esta problemática mediante una arquitectura híbrida en dos etapas (Figura~\ref{fig:diagrama-bloques-software}): un sistema embebido en tiempo real encargado de la adquisición y la fusión de sensores por medio del filtro de Madgwick, acoplado a una segunda etapa, de procesamiento inercial adaptativo con actualización de velocidad cero (\textit{Zero Velocity Update}, ZUPT) cuyo umbral se ajusta dinámicamente según la frecuencia de marcha y un valor estadístico obtenido a partir de las mediciones de ambos sensores, permitiendo acotar la deriva en cada apoyo y reconstruir la trayectoria tridimensional junto con sus parámetros biomecánicos (cantidad de pasos, longitud de zancada y cadencia).
+
+\begin{figure}[H]
+    \centering
+    \resizebox{0.92\textwidth}{!}{\input{diagramas/diagrama-bloques-software.tex}}
+    \caption{Diagrama en bloques del procesamiento inercial y seguimiento de trayectoria 3D.}
+    \label{fig:diagrama-bloques-software}
+\end{figure}
+
+\subsection{Relación con la asignatura y contenidos teóricos aplicados}
+
+El diseño completo articula conceptos centrales del procesamiento embebido de señales desde la captura física en el sensor hasta el análisis espectral y estadístico en tiempo real. Conforme a los lineamientos de la cátedra, la Tabla~\ref{tab:contenidos_pes} clasifica los contenidos teóricos empleados entre aquellos pertenecientes al programa de la asignatura y los temas investigados específicamente para resolver el problema planteado.
+
+\begin{table}[H]
+    \centering
+    \caption{Clasificación de los contenidos teóricos utilizados en el desarrollo del proyecto.}
+    \label{tab:contenidos_pes}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[1,l,m] X[2.6,l,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Categoría & Contenidos teóricos y aplicación en el proyecto \\
+        Contenidos del programa de la asignatura &
+        \textbf{Muestreo determinístico y acondicionamiento:} adquisición por interrupción de hardware a \qty{500}{\hertz} y filtro pasa bajos digital interno (DLPF) anti-\textit{aliasing} en el MPU6050. \par
+        \textbf{Análisis espectral discreto:} Transformada Rápida de Fourier (FFT) y FFT en ventana deslizante (STFT) con \textit{zero-padding} a $16\,384$ muestras para extraer la frecuencia fundamental de marcha. \par
+        \textbf{Filtrado digital e integración numérica:} filtro recursivo IIR de primer orden para seguimiento de gravedad en reposo, integración trapezoidal y promedios móviles causales. \par
+        \textbf{Procesamiento embebido en tiempo real:} ejecución determinística sobre Zephyr RTOS con unidad de punto flotante (FPU), hilos concurrentes y colas de mensajes (\texttt{K\_MSGQ}). \\
+        Contenidos investigados específicamente &
+        \textbf{Álgebra de cuaterniones unitarios:} representación de rotaciones 3D libre de singularidades (\textit{gimbal lock}) y cinemática angular. \par
+        \textbf{Fusión sensorial mediante filtro de Madgwick:} algoritmo de descenso de gradiente en espacio de cuaterniones para combinar giroscopio y acelerómetro~\cite{madgwick2010}. \par
+        \textbf{Algoritmo ZUPT adaptativo (AWGF-ZVD):} detección de intervalos de velocidad cero mediante estadístico GLRT con umbral dinámico dependiente de la cadencia~\cite{wang2024, skog2010}. \par
+        \textbf{Cinemática de marcha y fusión vertical:} corrección de velocidad ponderada por \textit{jerk}, discriminación de piso plano, rampas y escaleras, y cálculo de pasos, longitud de zancada y cadencia. \\
+    \end{tblr}
+\end{table}
+
+\subsection{Alcance y arquitectura en dos etapas}
+
+Siguiendo el esquema por etapas definido en el anteproyecto e incorporando las métricas biomecánicas solicitadas por la cátedra, el desarrollo se organiza en dos etapas complementarias que conforman la cadena de procesamiento mostrada en la Figura~\ref{fig:arquitectura_sistema}:
+
+\begin{itemize}
+    \item \textbf{Etapa 1 --- Adquisición y orientación embebida:} comprende la lectura determinística de aceleración y velocidad angular desde una IMU MPU6050 a \qty{500}{\hertz}, la calibración inicial de sesgos en reposo y la ejecución del filtro de Madgwick directamente sobre un microcontrolador con Zephyr RTOS (diseñado originalmente para ESP32-C3 y ejecutado sobre ESP32-S3 gracias a la portabilidad por \textit{DeviceTree}). Los cuaterniones estimados se transmiten a la PC para visualizar la orientación 3D en tiempo real y analizar la influencia del parámetro $\beta$ y la deriva acumulada.
+    \item \textbf{Etapa 2 --- Reconstrucción de trayectoria 3D con ZUPT adaptativo y métricas de marcha:} amplía la etapa anterior enviando por UART tramas binarias completas ($\mathbf{a}, \boldsymbol{\omega}, \hat{\mathbf{q}}$) hacia Python, donde se ejecuta la calibración interactiva de umbrales por régimen de caminata y el detector ZUPT adaptativo (en versiones no causal \textit{offline} y causal para tiempo real). En cada apoyo detectado se reinicia la deriva de velocidad, se corrigen las componentes horizontales y verticales de la trayectoria, además de recopilar la \textbf{cantidad de pasos}, la \textbf{longitud de zancada} y la \textbf{cadencia de caminata}.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \resizebox{\textwidth}{!}{\input{diagramas/arquitectura-sistema.tex}}
+    \caption{Diagrama en bloques general del sistema de seguimiento inercial en dos etapas (Etapa 1 embebida y Etapa 2 de navegación 3D con ZUPT adaptativo).}
+    \label{fig:arquitectura_sistema}
+\end{figure}

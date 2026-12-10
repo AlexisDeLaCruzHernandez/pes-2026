@@ -1,0 +1,199 @@
+% =====================================================================
+% Sección 5 — Verificación y Resultados Experimentales
+% =====================================================================
+\section{Verificación y Resultados Experimentales}
+\label{sec:resultados}
+
+Esta sección documenta los resultados obtenidos en las dos fases de evaluación experimental de la Etapa 2: la calibración interactiva en tres regímenes de marcha y la verificación integral sobre un recorrido rectangular cerrado (\texttt{caminata\_rectangular.csv}) comparando integración libre (sin ZUPT), ZUPT no causal y ZUPT causal en tiempo real.
+
+\subsection{Resultados de calibración del umbral adaptativo}
+\label{subsec:res_calibracion}
+
+Empleando \texttt{calibrar\_zupt.py} sobre tres caminatas de calibración a velocidades creciente (\texttt{caminata\_lenta.csv}, \texttt{caminata\_normal.csv} y \texttt{caminata\_rapida.csv}), se determinaron las frecuencias fundamentales $f_{\text{human}}$, las cadencias correspondientes según la Ec.~\eqref{eq:cadencia} y los umbrales GLRT óptimos $\gamma_{\text{opt}}$ mostrados en la Tabla~\ref{tab:resultados_calibracion}.
+
+\begin{table}[H]
+    \centering
+    \caption{Parámetros medidos en los tres ensayos de calibración y almacenados en \texttt{zupt\_calib.json} ($f_s = \qty{507.36}{\hertz}$, $g_{\text{ref}} = \qty{10.465}{\meter\per\second\squared}$, $\sigma_a^2 = \num{7.49e-4}\,\unit{\meter\squared\per\second\tothe{4}}$, $\sigma_\omega^2 = \num{4.27e-6}\,\unit{\radian\squared\per\second\squared}$).}
+    \label{tab:resultados_calibracion}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[0.8,l,m] X[1,c,m] X[1.1,c,m] X[1,c,m] X[0.9,c,m] X[1,c,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Régimen & $f_{\text{human}}$ [\unit{\hertz}] & Cadencia [pasos/min] & Apoyos detectados & $\log_{10}(\gamma)$ & Umbral $\gamma_{\text{opt}}$ \\
+        Lenta & \qty{0.619}{\hertz} & 74 & 26 & 4,60 & $39\,811$ \\
+        Normal & \qty{0.774}{\hertz} & 93 & 19 & 5,00 & $100\,000$ \\
+        Rápida & \qty{0.960}{\hertz} & 115 & 16 & 5,40 & $251\,189$ \\
+    \end{tblr}
+\end{table}
+
+Las Figuras~\ref{fig:calib_lenta}, \ref{fig:calib_normal} y \ref{fig:calib_rapida} ilustran, para cada régimen, el espectro FFT de $\|\boldsymbol{\omega}\|$ (arriba) junto a la evolución temporal de $\log_{10}(T(k))$ y las zonas verdes de apoyo plantar ZVI detectadas (abajo). Se verifica experimentalmente el comportamiento físico esperado: al incrementar la cadencia de 74 a 115~pasos/min, la duración del apoyo plantar se acorta y la energía vibratoria residual en los valles de $T(k)$ se eleva, exigiendo aumentar el umbral óptimo en más de seis veces (de $39\,811$ a $251\,189$). La Figura~\ref{fig:calib_curva} exhibe la curva cuadrática final $\gamma(f_{\text{human}})$ resultante del ajuste de la Ec.~\eqref{eq:polinomio_gamma}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{calibracion/Calibrar_ZUPT_Lenta.png}
+    \caption{Calibración interactiva en caminata lenta (\texttt{caminata\_lenta.csv}): $f_{\text{human}} = \qty{0.619}{\hertz}$ (74~pasos/min), $\log_{10}(\gamma) = 4{,}60$, 26 apoyos detectados.}
+    \label{fig:calib_lenta}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{calibracion/Calibrar_ZUPT_Normal.png}
+    \caption{Calibración interactiva en caminata normal (\texttt{caminata\_normal.csv}): $f_{\text{human}} = \qty{0.774}{\hertz}$ (93~pasos/min), $\log_{10}(\gamma) = 5{,}00$, 19 apoyos detectados.}
+    \label{fig:calib_normal}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{calibracion/Calibrar_ZUPT_Rapida.png}
+    \caption{Calibración interactiva en caminata rápida (\texttt{caminata\_rapida.csv}): $f_{\text{human}} = \qty{0.960}{\hertz}$ (115~pasos/min), $\log_{10}(\gamma) = 5{,}40$, 16 apoyos detectados.}
+    \label{fig:calib_rapida}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{calibracion/Calibrar_ZUPT_Umbral.png}
+    \caption{Curva cuadrática calibrada del umbral adaptativo $\gamma(f_{\text{human}})$ interpolando los tres regímenes de marcha.}
+    \label{fig:calib_curva}
+\end{figure}
+
+\subsection{Verificación en recorrido cerrado (\texttt{caminata\_rectangular.csv})}
+\label{subsec:res_verificacion}
+
+Para evaluar la precisión global de reconstrucción espacial sin recurrir a instrumental óptico externo se empleó la prueba estándar de \textit{cierre de lazo} (\textit{loop closure}): el usuario recorrió un circuito rectangular sobre piso plano retornando exactamente al punto de partida $(0,\; 0,\; 0)\,\unit{\meter}$ con una variación deliberada de ritmo en el tramo de regreso. De este modo, cualquier distancia residual entre el punto inicial y el final constituye una medida directa del error acumulado en $X$--$Y$ y en altura $\Delta Z$.
+
+\subsubsection{Seguimiento de cadencia (STFT) y umbral dinámico}
+
+La Figura~\ref{fig:verif_fft} compara el seguimiento de $f_{\text{human}}(t)$ y la activación de los intervalos ZVI entre los enfoques no causal y causal. Ambos detectores siguen con fidelidad la aceleración del caminante entre $t = \qty{32}{\second}$ y $t = \qty{40}{\second}$, donde la frecuencia fundamental asciende de $\sim\qty{0.80}{\hertz}$ (96~pasos/min) a $\sim\qty{1.00}{\hertz}$ (120~pasos/min), elevando automáticamente el umbral $\log_{10}(\gamma(f))$ para evitar pérdidas de apoyo. El algoritmo causal captura 41 pisadas completas (frente a 39 en la versión no causal) sin requerir muestras futuras.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{\textwidth}
+        \centering
+        \includegraphics[width=0.92\textwidth]{"verificacion-no-causal/Verificación_ZUPT_FFT_Umbral ".png}
+        \caption{Enfoque no causal (\textit{offline}) --- 39 pisadas detectadas.}
+        \label{fig:verif_fft_nc}
+    \end{subfigure}
+    \par\vspace{0.35cm}
+    \begin{subfigure}[b]{\textwidth}
+        \centering
+        \includegraphics[width=0.92\textwidth]{verificacion-causal/ZUPT_Causal_FFT_Umbral.png}
+        \caption{Enfoque causal (tiempo real) --- 41 pisadas detectadas.}
+        \label{fig:verif_fft_c}
+    \end{subfigure}
+    \caption{Evolución temporal de $f_{\text{human}}(t)$, estadístico $\log_{10}(T(k))$, umbral dinámico $\log_{10}(\gamma(f))$ e intervalos ZVI sobre \texttt{caminata\_rectangular.csv}.}
+    \label{fig:verif_fft}
+\end{figure}
+
+\subsubsection{Impacto de ZUPT sobre la deriva horizontal}
+
+La Figura~\ref{fig:verif_recorrido} confronta la trayectoria obtenida por integración libre (línea roja punteada) contra la reconstruida con ZUPT adaptativo (línea azul continua). Sin ZUPT, la doble integración diverge \qty{48.3}{\meter} (en la referencia no causal) y \qty{60.7}{\meter} (en la referencia causal, donde el vector gravedad inicial no utiliza información futura) en menos de un minuto. Al activar el detector ZUPT adaptativo, el error de cierre en el plano horizontal se contrae a \qty{0.31}{\meter} (\qty{-99.4}{\percent}) en el enfoque no causal y a \qty{0.29}{\meter} (\qty{-99.5}{\percent}) en el enfoque causal.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{verificacion-no-causal/Verificación_ZUPT_Recorrido.png}
+        \caption{No causal: \qty{48.3}{\meter} $\to$ \qty{0.31}{\meter} (\qty{-99.4}{\percent}).}
+        \label{fig:verif_rec_nc}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{verificacion-causal/ZUPT_Causal_Recorrido.png}
+        \caption{Causal: \qty{60.7}{\meter} $\to$ \qty{0.29}{\meter} (\qty{-99.5}{\percent}).}
+        \label{fig:verif_rec_c}
+    \end{subfigure}
+    \caption{Comparación de trayectoria en el plano $X$--$Y$: integración libre sin ZUPT frente a ZUPT adaptativo.}
+    \label{fig:verif_recorrido}
+\end{figure}
+
+\subsubsection{Análisis de pisadas, longitud de zancada y cadencia}
+
+La Figura~\ref{fig:verif_pasos} detalla la reconstrucción en el plano $X$--$Y$ con la ubicación de cada pisada ZUPT (marcadores naranjas) y la longitud de zancada $L_{\text{zancada},m}$ (Ec.~\eqref{eq:longitud_zancada}) rotulada paso a paso. El análisis cuantitativo sobre la solución causal elegida (Figura~\ref{fig:verif_pasos_c}) permite extraer las siguientes conclusiones biomecánicas en línea con los requerimientos docentes:
+
+\begin{itemize}
+    \item \textbf{Cantidad de pisadas y pasos:} se registraron $N_{\text{pisadas}} = 41$ ciclos completos del pie instrumentado a lo largo de los $\sim\qty{54}{\second}$ del ensayo (con $\sim\qty{48}{\second}$ de marcha activa), lo que equivale a $N_{\text{pasos}} \approx 82$ pasos bilaterales.
+    \item \textbf{Distribución de longitudes de zancada:} se observa una clara correspondencia física entre la geometría del recorrido y las zancadas medidas:
+    \begin{itemize}
+        \item \textit{Arranque inicial:} primera zancada de aceleración corta de \qty{0.50}{\meter}.
+        \item \textit{Tramo recto de ida (cadencia estable $\sim 96$~pasos/min):} zancadas muy regulares entre \qty{0.93}{\meter} y \qty{1.06}{\meter} (paso unilateral equivalente de $\sim\qty{0.47}{\meter}$ a \qty{0.53}{\meter}).
+        \item \textit{Zonas de giro en las esquinas:} acortamiento natural del paso al pivotar, con valores entre \qty{0.68}{\meter} y \qty{0.90}{\meter}.
+        \item \textit{Tramo recto acelerado de regreso ($t \in [\qty{32}{},\; \qty{40}{}]\unit{\second}$):} la longitud de zancada crece progresivamente hasta alcanzar \qty{1.21}{\meter}--\qty{1.29}{\meter} (paso unilateral de $\sim\qty{0.61}{\meter}$ a \qty{0.65}{\meter}), coincidiendo exactamente con el incremento de cadencia detectado por la STFT en la Figura~\ref{fig:verif_fft_c} (de \qty{0.80}{\hertz} a \qty{1.00}{\hertz}, i.e., de 96 a 120~pasos/min).
+    \end{itemize}
+\end{itemize}
+
+Esta correlación simultánea entre el aumento de frecuencia en la rama espectral y el alargamiento espacial de la zancada en la rama de integración valida la coherencia física integral del algoritmo.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{\textwidth}
+        \centering
+        \includegraphics[width=0.88\textwidth]{verificacion-no-causal/Verificación_ZUPT_Pasos.png}
+        \caption{Enfoque no causal --- 39 pisadas, error de cierre $XY$: \qty{0.31}{\meter}.}
+        \label{fig:verif_pasos_nc}
+    \end{subfigure}
+    \par\vspace{0.3cm}
+    \begin{subfigure}[b]{\textwidth}
+        \centering
+        \includegraphics[width=0.88\textwidth]{verificacion-causal/ZUPT_Causal_Pasos.png}
+        \caption{Enfoque causal --- 41 pisadas, error de cierre $XY$: \qty{0.29}{\meter}, zancadas detalladas paso a paso.}
+        \label{fig:verif_pasos_c}
+    \end{subfigure}
+    \caption{Trayectoria reconstruida en el plano $X$--$Y$ con detección de pisadas y rotulación de longitud de zancada.}
+    \label{fig:verif_pasos}
+\end{figure}
+
+\subsubsection{Estabilidad vertical (\texorpdfstring{$\Delta Z$}{Delta Z}) y trayectoria tridimensional consolidada}
+
+La Figura~\ref{fig:verif_altura} presenta la vista lateral del perfil vertical sobre el circuito plano. Mientras el procesamiento no causal acumula un desnivel espurio de $\Delta Z = \qty{-0.31}{\meter}$, el procesador causal reduce el error vertical a menos de un tercio ($\Delta Z = \qty{-0.10}{\meter}$) gracias a la actualización continua por filtro IIR de $\mathbf{g}_{\text{reposo}}$ (Ec.~\eqref{eq:iir_gravedad}), la ponderación por \textit{jerk} (Ec.~\eqref{eq:corr_z}) y la fusión de pendiente en cada apoyo (Ec.~\eqref{eq:regla_hibrida_z}). La Figura~\ref{fig:verif_3d_causal} exhibe la trayectoria 3D final consolidada obtenida por el algoritmo causal, y la Tabla~\ref{tab:resumen_verificacion} sintetiza el conjunto de métricas comparativas.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{verificacion-no-causal/Verificación_ZUPT_Altura.png}
+        \caption{No causal --- deriva vertical $\Delta Z = \qty{-0.31}{\meter}$.}
+        \label{fig:verif_alt_nc}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{verificacion-causal/ZUPT_Causal_Altura.png}
+        \caption{Causal --- deriva vertical $\Delta Z = \qty{-0.10}{\meter}$.}
+        \label{fig:verif_alt_c}
+    \end{subfigure}
+    \caption{Evaluación de la estabilidad en altura ($Z$) sobre recorrido plano.}
+    \label{fig:verif_altura}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.84\textwidth]{verificacion-causal/ZUPT_Causal_3D.png}
+    \caption{Trayectoria tridimensional $(X, Y, Z)$ consolidada del ensayo \texttt{caminata\_rectangular.csv} reconstruida mediante el algoritmo ZUPT adaptativo causal.}
+    \label{fig:verif_3d_causal}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{Resumen cuantitativo comparativo del ensayo de verificación \texttt{caminata\_rectangular.csv}.}
+    \label{tab:resumen_verificacion}
+    \begin{tblr}{
+        width = \textwidth,
+        colspec = {X[1.5,l,m] X[1,c,m] X[1.1,c,m] X[1.2,c,m]},
+        cells = {font=\small},
+        hlines,
+        vlines,
+    }
+        Métrica evaluada & Sin ZUPT & ZUPT No Causal & ZUPT Causal (elegido) \\
+        *Pisadas detectadas ($N_{\text{pisadas}}$) & --- & 39 & \textbf{41} ($\approx 82$ pasos) \\
+        Rango de zancada en tramos rectos & --- & \qty{0.80}{\meter}--\qty{1.28}{\meter} & \qty{0.93}{\meter}--\qty{1.29}{\meter} \\
+        Cadencia detectada ($120\,f_{\text{human}}$) & --- & 96--120~pasos/min & 96--120~pasos/min \\
+        Error de cierre horizontal ($XY$) & \qty{48.3}{\meter} / \qty{60.7}{\meter} & \qty{0.31}{\meter} (\qty{-99.4}{\percent}) & \textbf{\qty{0.29}{\meter}} (\qty{-99.5}{\percent}) \\
+        Deriva vertical final ($\Delta Z$) & Divergente & \qty{-0.31}{\meter} & \textbf{\qty{-0.10}{\meter}} \\
+        Operación en tiempo real & Sí (inusable) & No (\textit{offline}) & \textbf{Sí (causal)} \\
+    \end{tblr}
+    * La diferencia observada de 2 pisadas detectadas entre ZUPT No causal y ZUPT causal se debe a que la propia implementación de un sistema causal no permite marcar el primer y ultimo contacto como reposo, contandolos como un paso adicional.
+\end{table}

@@ -1,0 +1,86 @@
+% =====================================================================
+% Bloque 2 — Fusión Sensorial y Filtros Existentes (Kalman y otros)
+% =====================================================================
+
+\begin{frame}{¿Por qué Fusionar Acelerómetro y Giroscopio?}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\faSync\;\; Giroscopio ($\boldsymbol{\omega}$)}
+        \footnotesize
+        \textbf{\color{verdeLSE}Fortalezas:}
+        \begin{itemize}
+          \item Excelente respuesta dinámica ante movimientos rápidos.
+          \item Inmune a aceleraciones lineales del pie.
+        \end{itemize}
+        \vspace{0.1cm}
+        \textbf{\color{naranjaTx}Debilidades:}
+        \begin{itemize}
+          \item Integrar $\boldsymbol{\omega}$ acumula \textbf{deriva angular (\textit{drift})} por ruido y corrimiento del \textit{bias} térmico.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\faArrowsAltV\;\; Acelerómetro ($\mathbf{a}$)}
+        \footnotesize
+        \textbf{\color{verdeLSE}Fortalezas:}
+        \begin{itemize}
+          \item Proporciona una referencia absoluta de inclinación respecto a la gravedad $\mathbf{g}$ (sin deriva a largo plazo).
+        \end{itemize}
+        \vspace{0.1cm}
+        \textbf{\color{naranjaTx}Debilidades:}
+        \begin{itemize}
+          \item Corrompido por aceleraciones lineales y vibraciones durante la marcha.
+          \item No percibe rotaciones alrededor del eje vertical (\textit{yaw}).
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.2cm}
+  \centering
+  \begin{beamercolorbox}[sep=7pt,center,rounded=true]{block body}
+    \footnotesize
+    \textbf{Objetivo del filtro de orientación:} combinar la precisión de alta frecuencia del \textbf{giroscopio} con la estabilidad de baja frecuencia del \textbf{acelerómetro}.
+  \end{beamercolorbox}
+\end{frame}
+
+\begin{frame}{Filtros Existentes: Filtro de Kalman (EKF) y sus Desventajas}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \textbf{\color{azulFPGA}Filtro de Kalman Extendido (EKF)}
+      \footnotesize
+      \\[0.08cm]
+      Estándar histórico en sensores comerciales (Xsens, VectorNav, MicroStrain) por su alta precisión.\\[0.14cm]
+      \textbf{\color{naranjaTx}Desventajas principales para sistemas embebidos:}
+        \begin{enumerate}
+          \item \textbf{Complejidad matemática:} requiere linealizar la cinemática 3D con grandes vectores de estado y matrices de covarianza.
+          \item \textbf{Alta carga computacional:} inversiones matriciales y Jacobianos en cada iteración.
+          \item \textbf{Altas frecuencias de muestreo:} exige $f_s$ muy por encima del ancho de banda humano (\qty{512}{\hertz} a \qty{30}{\kilo\hertz} en equipos comerciales).
+          \item \textbf{Sintonización delicada:} ajuste complejo de covarianzas $P, Q, R$.
+        \end{enumerate}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{\color{azulFPGA}Filtro Complementario de Mahony}
+      \scriptsize
+      \begin{itemize}
+        \item Utiliza un \textbf{controlador PI} ($K_p, K_i$) sobre el error vectorial entre la gravedad estimada y la medida por el acelerómetro.
+        \item Compensa el \textit{bias} del giroscopio (rama integral $K_i$) con bajo costo en MCU, pero exige sintonizar dos ganancias y su validación original se centró en IMU.
+      \end{itemize}
+      \vspace{0.15cm}
+      \textbf{\footnotesize\color{azulFPGA}Comparativa de enfoques}
+      \vspace{0.08cm}
+      \renewcommand{\arraystretch}{1.2}
+      \setlength{\tabcolsep}{3.5pt}
+      \scriptsize
+      \begin{tabular}{@{}lccc@{}}
+        \toprule
+        \textbf{Criterio} & \textbf{EKF} & \textbf{Mahony} & \textbf{Madgwick} \\
+        \midrule
+        Costo MCU & Alto & Bajo & \textbf{\color{verdeLSE}Muy bajo} \\
+        Baja $f_s$ & Limitado & Buena & \textbf{\color{verdeLSE}Excelente} \\
+        Parámetros & $P, Q, R$ & $K_p, K_i$ & \textbf{\color{verdeLSE}Solo $\beta$} \\
+        Código & Complejo & Simple & \textbf{\color{verdeLSE}Simple} \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+  \end{columns}
+\end{frame}

@@ -1,0 +1,43 @@
+% Diagrama en bloques end-to-end del sistema (Etapa 1 + Etapa 2)
+\begin{tikzpicture}[
+  node distance=0.55cm and 1.35cm,
+  font=\footnotesize,
+  blk/.style={
+    rectangle, rounded corners=4pt, draw=#1, fill=#1!10,
+    very thick, minimum width=2.75cm, minimum height=1.25cm,
+    align=center, inner sep=5pt
+  },
+  arr/.style={-{Stealth[length=2.4mm]}, thick, color=black!75},
+  grp/.style={
+    rectangle, rounded corners=6pt, dashed, thick,
+    draw=#1, fill=#1!4, inner sep=10pt
+  }
+]
+  % Nodos principales (codificados por plataforma de hardware)
+  \node[blk=naranjaTx] (imu) {\textbf{IMU MPU6050}\\{\scriptsize Acelerómetro + Gyro}\\{\scriptsize 6 DOF en el pie}};
+  \node[blk=azulFPGA, right=1.15cm of imu] (mcu) {\textbf{ESP32-S3 (Zephyr RTOS)}\\{\scriptsize Adquisición I\textsuperscript{2}C (\qty{500}{\hertz})}\\{\scriptsize Filtro de Madgwick}};
+  \node[blk=verdeLSE, right=1.9cm of mcu] (zupt) {\textbf{Procesamiento Python}\\{\scriptsize FFT Deslizante + GLRT}\\{\scriptsize Detector ZUPT Adaptativo}};
+  \node[blk=verdeLSE, right=1.55cm of zupt] (vis) {\textbf{Navegación 3D}\\{\scriptsize Integración corregida}\\{\scriptsize Trayectoria $(X,Y,Z)$}};
+
+  % Flechas
+  \draw[arr] (imu) -- node[above=2pt, font=\scriptsize] {$\mathbf{a}, \boldsymbol{\omega}$} (mcu);
+  \draw[arr] (mcu) -- node[above=2pt, font=\scriptsize] {$\hat{\mathbf{q}}, \mathbf{a}, \boldsymbol{\omega}$} node[below=2pt, font=\scriptsize\color{black!65}, align=center] {Stream \\ USB} (zupt);
+  \draw[arr] (zupt) -- node[above=2pt, font=\scriptsize] {$\mathbf{v}\!=\!\mathbf{0}$} node[below=2pt, font=\scriptsize\color{black!65}] {en ZVI} (vis);
+
+  % Agrupación de Etapas en fondo
+  \begin{scope}[on background layer]
+    \node[grp=azulFPGA, fit=(imu)(mcu), label={[font=\scriptsize\bfseries, color=azulFPGA]above:Etapa 1 --- Orientación Embebida}] (g1) {};
+    \node[grp=verdeLSE, fit=(zupt)(vis), label={[font=\scriptsize\bfseries, color=verdeLSE]above:Etapa 2 --- Estimación de Trayectoria 3D}] (g2) {};
+  \end{scope}
+
+  % Leyenda de hardware por color
+  \coordinate (mid_bot) at ($(g1.south)!0.5!(g2.south)$);
+  \node[blk=azulFPGA, minimum width=0.45cm, minimum height=0.28cm, inner sep=0pt] (leg_mcu) at ([xshift=-0.85cm, yshift=-0.55cm]mid_bot) {};
+  \node[right=4pt of leg_mcu, font=\scriptsize, color=black!80] (lbl_mcu) {Microcontrolador (ESP32-S3)};
+
+  \node[blk=naranjaTx, minimum width=0.45cm, minimum height=0.28cm, inner sep=0pt, left=4cm of leg_mcu] (leg_imu) {};
+  \node[right=4pt of leg_imu, font=\scriptsize, color=black!80] {Sensor MEMS (MPU6050)};
+
+  \node[blk=verdeLSE, minimum width=0.45cm, minimum height=0.28cm, inner sep=0pt, right=0.65cm of lbl_mcu] (leg_pc) {};
+  \node[right=4pt of leg_pc, font=\scriptsize, color=black!80] {Estación PC (Python)};
+\end{tikzpicture}

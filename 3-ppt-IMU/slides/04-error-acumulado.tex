@@ -1,0 +1,122 @@
+% =====================================================================
+% Bloque 4 — Error Acumulado y Comparativa de Parámetros / Timelapses
+% =====================================================================
+
+\begin{frame}{El Problema del Error Acumulado al Pasar a Posición 3D}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{\color{azulFPGA}De orientación a desplazamiento (doble integración)}
+      \small
+      \[
+        \mathbf{a}_{\text{lin},k} = \hat{\mathbf{q}}_{k-1}\otimes \mathbf{a}_k \otimes \hat{\mathbf{q}}^*_{k-1} - \mathbf{g}
+      \]
+      \[
+        \mathbf{v}_k = \mathbf{v}_{k-1} + \mathbf{a}_{\text{lin},k}\,\Delta t,
+        \qquad
+        \mathbf{p}_k = \mathbf{p}_{k-1} + \mathbf{v}_{k-1}\,\Delta t
+      \]
+      \vspace{0.1cm}
+      \begin{alertblock}{¿Por qué diverge tan rápido?}
+        \footnotesize
+        \begin{itemize}
+          \item Un mínimo error de inclinación $\delta\theta$ proyecta parte de la gravedad como aceleración falsa: $\delta a \approx g\sin(\delta\theta)$.
+          \item Sumado al \textit{bias} y ruido del MPU6050, un error constante $\delta a$ produce deriva \textbf{lineal en velocidad ($\propto t$)} y \textbf{cuadrática en posición ($\propto \tfrac{1}{2}\delta a\,t^2$)}.
+          \item Un \textit{drift} angular del giroscopio agrava el error hasta crecer \textbf{cúbicamente ($\propto t^3$)}.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering
+      \vspace{0.1cm}
+      \begin{block}{Orden de magnitud en sensores MEMS}
+        \footnotesize
+        Con apenas $\delta\theta = \qty{1}{\degree}$ de error en orientación:
+        \[
+          \delta a \approx \qty{9.81}{\meter\per\second\squared}\sin(\qty{1}{\degree}) \approx \qty{0.17}{\meter\per\second\squared}
+        \]
+        En solo \qty{10}{\second} de integración libre:
+        \[
+          \delta p = \tfrac{1}{2}\delta a\, t^2 \approx \qty{8.5}{\meter}\text{ de error}
+        \]
+      \end{block}
+      \vspace{0.2cm}
+      \begin{beamercolorbox}[sep=8pt,center,rounded=true]{block body}
+        \footnotesize
+        \textbf{\color{naranjaTx}Resultados de prueba empírica:}\\
+        Sin corrección de velocidad, la deriva alcanza entre \textbf{\qty{48}{\meter} y \qty{60}{\meter}} en menos de 1 minuto.
+      \end{beamercolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Comparativa del Parámetro $\beta$ en Madgwick: Rotación}
+  \centering
+  \vspace{0.14cm}
+  \begin{tikzpicture}
+    \node[inner sep=1.5pt, draw=azulFPGA!80, thick, rounded corners=3pt]
+      {\includegraphics[width=0.96\textwidth,height=0.46\textheight,keepaspectratio]{poster_rotacion.png}};
+  \end{tikzpicture}\\[0.04cm]
+  {\scriptsize\color{gray}\textbf{Figura:} Comparativa experimental en movimiento: $\beta$ alto (izquierda) frente a $\beta$ bajo (derecha).}
+  \vspace{0.16cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{$\beta$ alto --- Respuesta oscilatoria}
+        \footnotesize
+        Da excesivo peso al acelerómetro durante el movimiento: las aceleraciones lineales contaminan la referencia de gravedad y generan \textbf{oscilaciones notorias} al desplazarse.
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{exampleblock}{$\beta$ bajo --- Respuesta suave}
+        \footnotesize
+        Prioriza la integración del giroscopio ante cambios rápidos: el seguimiento de orientación resulta \textbf{mucho más suave y estable}, filtrando el ruido de aceleración.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Deriva del Giroscopio en Reposo: Timelapses ($\beta$ Alto vs. Bajo)}
+  \centering
+  \vspace{0.14cm}
+  \begin{tikzpicture}
+    \node[inner sep=1.5pt, draw=azulFPGA!80, thick, rounded corners=3pt]
+      {\includegraphics[width=0.96\textwidth,height=0.38\textheight,keepaspectratio]{poster_timelapse.png}};
+  \end{tikzpicture}\\[0.03cm]
+  {\scriptsize\color{gray}\textbf{Figura:} Evolución en reposo (timelapse): ambos valores de $\beta$ exhiben corrimiento angular progresivo.}
+  \vspace{0.10cm}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{block}{Corrimiento angular medido (Inicio $\to$ Fin)}
+        \centering
+        \resizebox{\linewidth}{!}{%
+          \renewcommand{\arraystretch}{1.18}%
+          \setlength{\tabcolsep}{4pt}%
+          \scriptsize
+          \begin{tabular}{@{}lccc@{}}
+            \toprule
+            \textbf{Caso} & \textbf{$\Delta$ Roll} & \textbf{$\Delta$ Pitch} & \textbf{\color{naranjaTx}$\Delta$ Yaw} \\
+            \midrule
+            \textbf{\color{azulFPGA}$\beta$ alto} &
+              \textbf{$+\qty{0.1}{\degree}$} {\tiny(\qty{0.5}{\degree}\,$\to$\,\qty{0.6}{\degree})} &
+              \textbf{$+\qty{0.1}{\degree}$} {\tiny(\qty{2.6}{\degree}\,$\to$\,\qty{2.7}{\degree})} &
+              \textbf{\color{naranjaTx}$-\qty{8.7}{\degree}$} {\tiny(\qty{-0.8}{\degree}\,$\to$\,\qty{-9.5}{\degree})} \\
+            \textbf{\color{verdeLSE}$\beta$ bajo} &
+              \textbf{$-\qty{0.2}{\degree}$} {\tiny(\qty{0.4}{\degree}\,$\to$\,\qty{0.2}{\degree})} &
+              \textbf{$-\qty{0.9}{\degree}$} {\tiny(\qty{2.3}{\degree}\,$\to$\,\qty{1.4}{\degree})} &
+              \textbf{\color{naranjaTx}$-\qty{7.3}{\degree}$} {\tiny(\qty{-7.1}{\degree}\,$\to$\,\qty{-14.4}{\degree})} \\
+            \bottomrule
+          \end{tabular}%
+        }
+      \end{block}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{alertblock}{Límite de Etapa I $\Rightarrow$ ZUPT}
+        \scriptsize
+        \begin{itemize}
+          \item \textbf{Roll/Pitch:} acotados por la gravedad (más firmes con $\beta$ alto: $+\qty{0.1}{\degree}$).
+          \item \textbf{Yaw:} deriva severa ($-\qty{7.3}{\degree}$ a $-\qty{8.7}{\degree}$) en ambos casos.
+          \item Sintonizar $\beta$ \textbf{no elimina el error acumulado} $\Rightarrow$ se requiere \textbf{ZUPT}.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
