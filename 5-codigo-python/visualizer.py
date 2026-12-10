@@ -11,8 +11,8 @@ from vpython import (               # Gráficos 3D que se muestran en el navegad
 SERIAL_PORT = '/dev/ttyACM0'                        # Puerto serie del ESP32-S3
 BAUD_RATE = 460800
 
-MODEL_OBJ = "MPU6050.obj"                           # Modelo 3D de la placa
-MODEL_MTL = "MPU6050.mtl"                           # Materiales del modelo
+MODEL_OBJ = "assets/MPU6050.obj"                           # Modelo 3D de la placa
+MODEL_MTL = "assets/MPU6050.mtl"                           # Materiales del modelo
 MODEL_SCALE = 0.1                                   # Escala del modelo 3D
 
 CANVAS_WIDTH = None                                 # Ancho según pantalla

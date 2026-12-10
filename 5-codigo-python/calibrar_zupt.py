@@ -26,6 +26,7 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+
 from matplotlib.widgets import Button, Slider
 from scipy.ndimage import binary_closing, binary_opening
 from scipy.signal import find_peaks
