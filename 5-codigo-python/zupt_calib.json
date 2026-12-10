@@ -11,7 +11,7 @@
   },
   "puntos": [
     {
-      "archivo": "caminata_lenta.csv",
+      "archivo": "data-log/caminata_lenta.csv",
       "f_human_hz": 0.6193,
       "gamma_opt": 39810.72,
       "log10_gamma": 4.6,
@@ -21,7 +21,7 @@
       "var_g": 8.918003946183852e-06
     },
     {
-      "archivo": "caminata_normal.csv",
+      "archivo": "data-log/caminata_normal.csv",
       "f_human_hz": 0.7742,
       "gamma_opt": 100000.0,
       "log10_gamma": 5.0,
@@ -31,7 +31,7 @@
       "var_g": 1.752375384700132e-06
     },
     {
-      "archivo": "caminata_rapida.csv",
+      "archivo": "data-log/caminata_rapida.csv",
       "f_human_hz": 0.96,
       "gamma_opt": 251188.64,
       "log10_gamma": 5.4,

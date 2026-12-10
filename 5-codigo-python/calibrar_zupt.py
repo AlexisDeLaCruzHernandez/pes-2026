@@ -303,9 +303,9 @@ def calibrar_un_archivo(datos: dict, paso_num: int, total_pasos: int) -> float:
 # ==============================================================================
 def main():
     archivos_ordenados = [
-        "caminata_lenta.csv",
-        "caminata_normal.csv",
-        "caminata_rapida.csv",
+        "data-log/caminata_lenta.csv",
+        "data-log/caminata_normal.csv",
+        "data-log/caminata_rapida.csv",
     ]
     disponibles = [f for f in archivos_ordenados if os.path.exists(f)]
     if not disponibles:

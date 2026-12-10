@@ -37,7 +37,7 @@ def evaluar_gamma(f_hz: float, coefs: list) -> float:
 
 
 def verificar(
-    csv_path: str = "caminata_rectangular.csv",
+    csv_path: str = "data-log/caminata_rectangular.csv",
     calib_path: str = "zupt_calib.json",
     recorte_borde_s: float = 0.06,
 ):
@@ -382,6 +382,6 @@ def verificar(
 
 
 if __name__ == "__main__":
-    archivo = sys.argv[1] if len(sys.argv) > 1 else "caminata_rectangular.csv"
+    archivo = sys.argv[1] if len(sys.argv) > 1 else "data-log/caminata_rectangular.csv"
     verificar(archivo)
     

@@ -398,7 +398,7 @@ class ProcesadorZUPTCausal:
 
 
 def verificar(
-    csv_path: str = "caminata_rectangular.csv",
+    csv_path: str = "data-log/caminata_rectangular.csv",
     calib_path: str = "zupt_calib.json",
     recorte_borde_s: float = 0.06,
 ):
@@ -578,7 +578,7 @@ def verificar(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Verificador causal ZUPT")
-    parser.add_argument("csv", nargs="?", default="caminata_rectangular.csv", help="Archivo CSV de entrada")
+    parser.add_argument("csv", nargs="?", default="data-log/caminata_rectangular.csv", help="Archivo CSV de entrada")
     parser.add_argument("--calib", default="zupt_calib.json", help="Archivo JSON de calibración")
     parser.add_argument("--recorte", type=float, default=0.1, help="Recorte de borde de apoyo [s]")
     args = parser.parse_args()
